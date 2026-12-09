@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
 import { useToast } from '../context/ToastContext';
+import { EUREKA_PROGRAMS } from '../data/seedData';
 import { downloadProgrammeCertificatePdf } from '../lib/certificatePdf';
 import { AdminResultsEngine } from './AdminResultsEngine';
 import { AdminResultsPrintSheet } from './AdminResultsPrintSheet';
@@ -98,7 +99,9 @@ export function AdminDashboard() {
   const {
     session,
     cloudSynced,
+    hasLocalEdits,
     isSeeding,
+    loginWithGoogle,
     seedCloudDatabase,
     uploadMediaFile,
     settings,
@@ -128,6 +131,7 @@ export function AdminDashboard() {
     createProgram,
     updateProgram,
     deleteProgram,
+    importEurekaPrograms,
     createGalleryPhoto,
     moderateGalleryPhoto,
     deleteGalleryPhoto,
@@ -186,6 +190,46 @@ export function AdminDashboard() {
   const [progSearch, setProgSearch] = useState('');
   const [progCatFilter, setProgCatFilter] = useState<ProgramCategory | 'All'>('All');
   const [progSectionFilter, setProgSectionFilter] = useState<CandidateSection | 'All'>('All');
+  const [importingEureka, setImportingEureka] = useState(false);
+
+  const missingEurekaCount = useMemo(() => {
+    const keyOf = (p: { section?: string; name: string }) =>
+      `${(p.section || 'General').trim().toLowerCase()}::${p.name.trim().toLowerCase()}`;
+    const existingByKey = new Map(programs.map((p) => [keyOf(p), p]));
+    let missing = 0;
+    for (const ep of EUREKA_PROGRAMS) {
+      const match = existingByKey.get(keyOf(ep));
+      if (
+        !match ||
+        match.category !== ep.category ||
+        match.itemType !== ep.itemType ||
+        match.maxParticipantsPerTeam !== ep.maxParticipantsPerTeam ||
+        match.groupSize !== ep.groupSize ||
+        match.stage !== ep.stage ||
+        match.scheduleTime !== ep.scheduleTime
+      ) {
+        missing += 1;
+      }
+    }
+    return missing;
+  }, [programs]);
+
+  const handleImportEurekaPrograms = async (replaceExisting: boolean) => {
+    setImportingEureka(true);
+    try {
+      const count = await importEurekaPrograms(replaceExisting);
+      notify(
+        replaceExisting
+          ? `Replaced programme list with all ${count} EUREKA programmes (Junior, Senior & General).`
+          : `Synced all ${count} EUREKA programmes (Junior, Senior & General).`,
+        'success'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Could not import EUREKA programmes.', 'error');
+    } finally {
+      setImportingEureka(false);
+    }
+  };
 
   // --- Categories & Sections Manager State ---
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -212,6 +256,11 @@ export function AdminDashboard() {
 
   // --- Settings State ---
   const [settingsDraft, setSettingsDraft] = useState(() => ({ ...settings }));
+
+  // Keep settingsDraft hydrated whenever live settings finish loading or update
+  useEffect(() => {
+    setSettingsDraft({ ...settings });
+  }, [settings]);
 
   // Keep form defaults synced whenever categories/sections change
   useEffect(() => {
@@ -710,15 +759,54 @@ export function AdminDashboard() {
 
         {/* Main Admin Workspace */}
         <main className="flex-1 min-w-0 w-full space-y-6">
-          {/* Cloud Seed Action Banner */}
-          {session?.mode === 'firebase' && !cloudSynced && (
+          {/* Local Browser Mode Warning + One-Click Cloud Firestore Connect (Admin-only) */}
+          {session?.mode === 'demo' && (
+            <div className="no-print rounded-xl border border-amber-300 bg-amber-50/90 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-base font-bold text-amber-950">
+                  {hasLocalEdits
+                    ? 'Saved Locally on This Browser (Not Yet Synced to Cloud)'
+                    : 'Local Browser Session — Connect Cloud Firestore to Save Globally'}
+                </h2>
+                <p className="text-xs text-amber-900/90 mt-0.5">
+                  You signed in with local credentials, so edits are saved in this browser only. Connect your Admin Google account to save directly to Cloud Firestore for all visitors and devices.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const nextSess = await loginWithGoogle();
+                    if (nextSess.role === 'admin') {
+                      notify('Connected to Live Cloud Firestore! Click "Publish Local Edits to Cloud" if you have unsynced changes.', 'success');
+                    } else {
+                      notify('Signed in, but this Google account is not authorized as Admin.', 'warning');
+                    }
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'Unable to connect Google Admin account.', 'error');
+                  }
+                }}
+                className="inline-flex items-center gap-2 rounded-lg bg-amber-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-amber-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <CloudUpload className="h-4 w-4" />
+                <span>Connect Cloud Firestore</span>
+              </button>
+            </div>
+          )}
+
+          {/* Cloud Seed / Publish Local Edits Action Banner */}
+          {session?.mode === 'firebase' && (!cloudSynced || hasLocalEdits) && (
             <div className="no-print rounded-xl border border-cyan-200 bg-cyan-50/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="font-display text-base font-bold text-slate-900">
-                  Initialize Live Firestore Database
+                  {hasLocalEdits
+                    ? 'Publish Unsynced Local Changes to Cloud Firestore'
+                    : 'Initialize Live Firestore Database'}
                 </h2>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  Your Firestore project is provisioned and currently empty. Sync the Kalakkam 2026 starter dataset to Firestore with one click so all edits persist globally.
+                  {hasLocalEdits
+                    ? 'You have edits saved locally from an earlier browser session. Click below to push them to Live Cloud Firestore so all visitors see your updates.'
+                    : 'Your Firestore project is provisioned and currently empty. Sync the Kalakkam 2026 starter dataset to Firestore with one click so all edits persist globally.'}
                 </p>
               </div>
               <button
@@ -727,7 +815,7 @@ export function AdminDashboard() {
                 onClick={async () => {
                   try {
                     await seedCloudDatabase();
-                    notify('Institutional dataset synced to Cloud Firestore!', 'success');
+                    notify('All data synced to Live Cloud Firestore!', 'success');
                   } catch (err) {
                     notify(err instanceof Error ? err.message : 'Cloud sync failed.', 'error');
                   }
@@ -735,7 +823,13 @@ export function AdminDashboard() {
                 className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-cyan-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
               >
                 <CloudUpload className="h-4 w-4" />
-                <span>{isSeeding ? 'Syncing to Firestore...' : 'Sync Starter Data to Firestore'}</span>
+                <span>
+                  {isSeeding
+                    ? 'Syncing to Firestore...'
+                    : hasLocalEdits
+                      ? 'Publish Local Edits to Cloud'
+                      : 'Sync Starter Data to Firestore'}
+                </span>
               </button>
             </div>
           )}
@@ -1454,6 +1548,41 @@ export function AdminDashboard() {
                 <AdminPrintLists mode="programs" />
               ) : (
                 <>
+                  {missingEurekaCount > 0 && (
+                    <div className="rounded-xl border border-cyan-200 bg-cyan-50/70 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <CloudUpload className="h-4 w-4 text-cyan-700 shrink-0" />
+                          <h3 className="font-display text-sm font-bold text-slate-900">
+                            Sync EUREKA Programme List ({EUREKA_PROGRAMS.length} Programmes)
+                          </h3>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          {missingEurekaCount} of {EUREKA_PROGRAMS.length} programmes from the EUREKA list (12 Junior, 15 Senior, 5 General across Areas A–D) are not yet synced to your active database.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={importingEureka}
+                          onClick={() => handleImportEurekaPrograms(false)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-cyan-800 disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>{importingEureka ? 'Syncing…' : 'Add All 32 Programmes'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={importingEureka}
+                          onClick={() => handleImportEurekaPrograms(true)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          <span>Replace List with Exact 32</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
               <form onSubmit={handleSaveProgram} className={`${CARD_CLS} p-6 space-y-4`}>
                 <h3 className="font-display text-base font-semibold text-slate-900">

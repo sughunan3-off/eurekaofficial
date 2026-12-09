@@ -35,6 +35,7 @@ import {
 } from '../lib/firebase';
 import {
   DEFAULT_SETTINGS,
+  EUREKA_PROGRAMS,
   SEED_ACCOUNTS,
   SEED_CANDIDATES,
   SEED_DOWNLOADS,
@@ -82,8 +83,11 @@ function timestampToIso(val: unknown): string {
 }
 
 const DEMO_STORAGE_KEY = 'kalakkam_fest_2026_demo_v1';
+const DEMO_SESSION_KEY = 'kalakkam_fest_2026_demo_session_v1';
 
 interface LocalStoreSnapshot {
+  hasLocalEdits?: boolean;
+  eurekaProgramsSeeded?: boolean;
   settings: FestSettings;
   teams: Team[];
   candidates: Candidate[];
@@ -97,28 +101,82 @@ interface LocalStoreSnapshot {
   schedules: ScheduleEntry[];
 }
 
+function loadSavedDemoSession(): AuthSession | null {
+  try {
+    const raw = sessionStorage.getItem(DEMO_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthSession;
+    if (parsed && parsed.mode === 'demo' && parsed.email && parsed.role) {
+      return parsed;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
+}
+
 function loadDemoStore(): LocalStoreSnapshot {
   try {
     const raw = localStorage.getItem(DEMO_STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<LocalStoreSnapshot>;
       if (parsed.teams && parsed.programs && parsed.settings) {
+        const needsEurekaMigration = !parsed.eurekaProgramsSeeded;
+        let nextPrograms = parsed.programs;
+        let nextCategories =
+          Array.isArray(parsed.settings.categories) && parsed.settings.categories.length > 0
+            ? parsed.settings.categories
+            : DEFAULT_SETTINGS.categories;
+        let nextSections =
+          Array.isArray(parsed.settings.sections) && parsed.settings.sections.length > 0
+            ? parsed.settings.sections
+            : DEFAULT_SETTINGS.sections;
+
+        if (needsEurekaMigration) {
+          const existingKeys = new Set(
+            nextPrograms.map((p) => `${(p.section || 'General').toLowerCase()}::${p.name.trim().toLowerCase()}`)
+          );
+          const oldStarterIds = new Set([
+            'prog-optics-demo',
+            'prog-quantum-quiz',
+            'prog-classical-solo',
+            'prog-elocution',
+            'prog-watercolor',
+            'prog-junior-recitation',
+            'prog-junior-science-model',
+            'prog-robotics-team',
+            'prog-chamber-ensemble',
+            'prog-parliamentary-debate',
+          ]);
+          const onlyOldStarters = nextPrograms.every((p) => oldStarterIds.has(p.id));
+          if (onlyOldStarters) {
+            nextPrograms = [...EUREKA_PROGRAMS];
+          } else {
+            const missing = EUREKA_PROGRAMS.filter(
+              (ep) => !existingKeys.has(`${(ep.section || 'General').toLowerCase()}::${ep.name.trim().toLowerCase()}`)
+            );
+            nextPrograms = [...nextPrograms, ...missing];
+          }
+          for (const cat of ['A', 'B', 'C', 'D']) {
+            if (!nextCategories.includes(cat)) nextCategories = [...nextCategories, cat];
+          }
+          for (const sec of ['Junior', 'Senior', 'General']) {
+            if (!nextSections.includes(sec)) nextSections = [...nextSections, sec];
+          }
+        }
+
         return {
+          hasLocalEdits: Boolean(parsed.hasLocalEdits) || needsEurekaMigration,
+          eurekaProgramsSeeded: true,
           settings: {
             ...DEFAULT_SETTINGS,
             ...parsed.settings,
-            categories:
-              Array.isArray(parsed.settings.categories) && parsed.settings.categories.length > 0
-                ? parsed.settings.categories
-                : DEFAULT_SETTINGS.categories,
-            sections:
-              Array.isArray(parsed.settings.sections) && parsed.settings.sections.length > 0
-                ? parsed.settings.sections
-                : DEFAULT_SETTINGS.sections,
+            categories: nextCategories,
+            sections: nextSections,
           },
           teams: parsed.teams,
           candidates: parsed.candidates || SEED_CANDIDATES,
-          programs: parsed.programs,
+          programs: nextPrograms,
           registrations: parsed.registrations || SEED_REGISTRATIONS,
           results: parsed.results || SEED_RESULTS,
           updates: parsed.updates || SEED_UPDATES,
@@ -133,6 +191,8 @@ function loadDemoStore(): LocalStoreSnapshot {
     // Fallback to initial seed
   }
   return {
+    hasLocalEdits: false,
+    eurekaProgramsSeeded: true,
     settings: DEFAULT_SETTINGS,
     teams: SEED_TEAMS,
     candidates: SEED_CANDIDATES,
@@ -147,10 +207,56 @@ function loadDemoStore(): LocalStoreSnapshot {
   };
 }
 
+function fileToCompactDataUrl(file: File, maxDim = 96): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(16, Math.round(img.width * scale));
+        const h = Math.max(16, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(typeof reader.result === 'string' ? reader.result : '');
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const webp = canvas.toDataURL('image/webp', 0.78);
+        if (webp.length <= 2000) {
+          resolve(webp);
+          return;
+        }
+        // Further compact for favicon/logo storage limit
+        const smallCanvas = document.createElement('canvas');
+        const sw = Math.max(16, Math.round(w * 0.6));
+        const sh = Math.max(16, Math.round(h * 0.6));
+        smallCanvas.width = sw;
+        smallCanvas.height = sh;
+        const sctx = smallCanvas.getContext('2d');
+        if (sctx) {
+          sctx.drawImage(img, 0, 0, sw, sh);
+          resolve(smallCanvas.toDataURL('image/webp', 0.65));
+        } else {
+          resolve(webp);
+        }
+      };
+      img.src = typeof reader.result === 'string' ? reader.result : '';
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 interface FestivalContextValue {
   authReady: boolean;
   session: AuthSession | null;
   cloudSynced: boolean;
+  hasLocalEdits: boolean;
   isSeeding: boolean;
   settings: FestSettings;
   teams: Team[];
@@ -228,6 +334,7 @@ interface FestivalContextValue {
     }
   ) => Promise<void>;
   deleteProgram: (id: string) => Promise<void>;
+  importEurekaPrograms: (replaceExisting?: boolean) => Promise<number>;
 
   // Registrations (Admin + Team Leader)
   createRegistration: (input: { programId: string; teamId: string; candidateIds: string[] }) => Promise<{ ok: true } | { ok: false; reason: string }>;
@@ -312,7 +419,7 @@ const FestivalContext = createContext<FestivalContextValue | null>(null);
 export function FestivalProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const [session, setSession] = useState<AuthSession | null>(() => loadSavedDemoSession());
   const [isSeeding, setIsSeeding] = useState(false);
 
   // Local / Demo fallback state
@@ -342,10 +449,69 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     }
   }, [demoStore]);
 
+  // Persist active demo session across page refreshes so edits and admin view remain intact
+  useEffect(() => {
+    try {
+      if (session?.mode === 'demo') {
+        sessionStorage.setItem(DEMO_SESSION_KEY, JSON.stringify(session));
+      } else {
+        sessionStorage.removeItem(DEMO_SESSION_KEY);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, [session]);
+
   // Determine whether live Firestore contains institutional data
   const cloudHasTeams = (cloudTeams?.length || 0) > 0;
+  const cloudHasPrograms = (cloudPrograms?.length || 0) > 0;
+  const cloudHasData = cloudHasTeams || cloudHasPrograms || Boolean(cloudSettings);
   const isCloudWriteMode = session?.mode === 'firebase' && Boolean(firebaseUser);
-  const useCloudRead = cloudHasTeams || Boolean(cloudSettings);
+  const hasLocalEdits = Boolean(demoStore.hasLocalEdits);
+
+  // Keep demoStore hydrated with live Cloud data until the user makes a local edit,
+  // so local edits apply cleanly on top of real Cloud data instead of reverting to starter seed data.
+  useEffect(() => {
+    if (!cloudHasData || hasLocalEdits) return;
+    setDemoStore((prev) => {
+      if (prev.hasLocalEdits) return prev;
+      return {
+        ...prev,
+        settings: cloudSettings ? { ...DEFAULT_SETTINGS, ...cloudSettings } : prev.settings,
+        teams: cloudTeams && cloudTeams.length > 0 ? cloudTeams : prev.teams,
+        candidates: cloudCandidates && cloudCandidates.length > 0 ? cloudCandidates : prev.candidates,
+        programs: cloudPrograms && cloudPrograms.length > 0 ? cloudPrograms : prev.programs,
+        results: cloudResults && cloudResults.length > 0 ? cloudResults : prev.results,
+        updates: cloudUpdates && cloudUpdates.length > 0 ? cloudUpdates : prev.updates,
+        downloads: cloudDownloads && cloudDownloads.length > 0 ? cloudDownloads : prev.downloads,
+        schedules: cloudSchedules && cloudSchedules.length > 0 ? cloudSchedules : prev.schedules,
+        gallery: cloudApprovedGallery && cloudApprovedGallery.length > 0 ? cloudApprovedGallery : prev.gallery,
+      };
+    });
+  }, [
+    cloudHasData,
+    hasLocalEdits,
+    cloudSettings,
+    cloudTeams,
+    cloudCandidates,
+    cloudPrograms,
+    cloudResults,
+    cloudUpdates,
+    cloudDownloads,
+    cloudSchedules,
+    cloudApprovedGallery,
+  ]);
+
+  // Helper that marks demoStore as locally edited so UI reads reflect local saves immediately
+  const updateLocalStore = useCallback((updater: (prev: LocalStoreSnapshot) => LocalStoreSnapshot) => {
+    setDemoStore((prev) => ({
+      ...updater(prev),
+      hasLocalEdits: true,
+    }));
+  }, []);
+
+  // Only read from Cloud when authenticated to Cloud OR when there are no unsynced local edits overriding Cloud
+  const useCloudRead = cloudHasData && (isCloudWriteMode || !hasLocalEdits);
 
   const rawSettings = useCloudRead && cloudSettings ? cloudSettings : demoStore.settings;
   const settings: FestSettings = useMemo(
@@ -363,15 +529,33 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     }),
     [rawSettings]
   );
-  const teams = useCloudRead && cloudTeams ? cloudTeams : demoStore.teams;
-  const candidates = useCloudRead && cloudCandidates ? cloudCandidates : demoStore.candidates;
-  const programs = useCloudRead && cloudPrograms ? cloudPrograms : demoStore.programs;
-  const results = useCloudRead && cloudResults ? cloudResults : demoStore.results;
-  const updates = useCloudRead && cloudUpdates ? cloudUpdates : demoStore.updates;
-  const downloads = useCloudRead && cloudDownloads ? cloudDownloads : demoStore.downloads;
+  const teams = useCloudRead && cloudTeams && (cloudTeams.length > 0 || isCloudWriteMode) ? cloudTeams : demoStore.teams;
+  const candidates =
+    useCloudRead && cloudCandidates && (cloudCandidates.length > 0 || cloudHasTeams)
+      ? cloudCandidates
+      : demoStore.candidates;
+  const programs =
+    useCloudRead && cloudPrograms && (cloudPrograms.length > 0 || cloudHasTeams)
+      ? cloudPrograms
+      : demoStore.programs;
+  const results =
+    useCloudRead && cloudResults && (cloudResults.length > 0 || cloudHasTeams)
+      ? cloudResults
+      : demoStore.results;
+  const updates =
+    useCloudRead && cloudUpdates && (cloudUpdates.length > 0 || cloudHasTeams)
+      ? cloudUpdates
+      : demoStore.updates;
+  const downloads =
+    useCloudRead && cloudDownloads && (cloudDownloads.length > 0 || cloudHasTeams)
+      ? cloudDownloads
+      : demoStore.downloads;
 
   const schedules = useMemo(() => {
-    const raw = useCloudRead && cloudSchedules ? cloudSchedules : demoStore.schedules;
+    const raw =
+      useCloudRead && cloudSchedules && (cloudSchedules.length > 0 || cloudHasTeams)
+        ? cloudSchedules
+        : demoStore.schedules;
     return [...raw].sort((a, b) => {
       const dateCmp = a.date.localeCompare(b.date);
       if (dateCmp !== 0) return dateCmp;
@@ -379,17 +563,17 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       if (timeCmp !== 0) return timeCmp;
       return a.programName.localeCompare(b.programName);
     });
-  }, [useCloudRead, cloudSchedules, demoStore.schedules]);
+  }, [useCloudRead, cloudHasTeams, cloudSchedules, demoStore.schedules]);
 
   const registrations = useMemo(() => {
-    if (isCloudWriteMode && cloudHasTeams) {
-      return cloudRegistrations || [];
+    if (isCloudWriteMode && (cloudRegistrations !== null)) {
+      return cloudRegistrations;
     }
     return demoStore.registrations;
-  }, [isCloudWriteMode, cloudHasTeams, cloudRegistrations, demoStore.registrations]);
+  }, [isCloudWriteMode, cloudRegistrations, demoStore.registrations]);
 
   const gallery = useMemo(() => {
-    if (isCloudWriteMode && cloudAllGallery && (cloudAllGallery.length > 0 || cloudHasTeams)) {
+    if (isCloudWriteMode && cloudAllGallery && (cloudAllGallery.length > 0 || cloudHasData)) {
       return cloudAllGallery;
     }
     if (isCloudWriteMode && cloudOwnGallery) {
@@ -397,7 +581,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       for (const p of cloudApprovedGallery || []) map.set(p.id, p);
       for (const p of cloudOwnGallery) map.set(p.id, p);
       const merged = Array.from(map.values());
-      if (merged.length > 0 || cloudHasTeams) return merged;
+      if (merged.length > 0 || cloudHasData) return merged;
     }
     if (useCloudRead && cloudApprovedGallery && cloudApprovedGallery.length > 0) {
       return cloudApprovedGallery;
@@ -407,7 +591,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     isCloudWriteMode,
     cloudAllGallery,
     cloudOwnGallery,
-    cloudHasTeams,
+    cloudHasData,
     useCloudRead,
     cloudApprovedGallery,
     demoStore.gallery,
@@ -985,6 +1169,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       }
 
       await batch3.commit();
+      setDemoStore((prev) => ({ ...prev, hasLocalEdits: false }));
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'batch-seed');
     } finally {
@@ -992,7 +1177,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     }
   }, [demoStore, firebaseUser, isCloudWriteMode, session?.role]);
 
-  // Storage upload helper with clean fallback for Demo mode or restricted bucket
+  // Storage upload helper with persistent compact data URL fallback for branding images
   const uploadMediaFile = useCallback(
     async (file: File, folder: 'gallery' | 'downloads' | 'branding'): Promise<string> => {
       if (isCloudWriteMode && firebaseUser) {
@@ -1005,6 +1190,16 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
           // Graceful fallback if Firebase Storage bucket rules are not yet enabled
         }
       }
+      if (folder === 'branding' && file.type.startsWith('image/')) {
+        try {
+          const dataUrl = await fileToCompactDataUrl(file, 96);
+          if (dataUrl && dataUrl.length <= 2040) {
+            return dataUrl;
+          }
+        } catch {
+          // Fall through to object URL
+        }
+      }
       return URL.createObjectURL(file);
     },
     [firebaseUser, isCloudWriteMode]
@@ -1014,12 +1209,12 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
   const saveSettings = useCallback(
     async (next: Omit<FestSettings, 'id' | 'isPublic' | 'updatedAt'>) => {
       const sanitized = {
-        festName: next.festName.trim().slice(0, 140),
+        festName: (next.festName.trim() || DEFAULT_SETTINGS.festName).slice(0, 140),
         logoUrl: (next.logoUrl || '').trim().slice(0, 2048),
         tagline: next.tagline.trim().slice(0, 220),
-        dates: next.dates.trim().slice(0, 100),
-        eventStartIso: next.eventStartIso.trim().slice(0, 40),
-        venue: next.venue.trim().slice(0, 160),
+        dates: (next.dates.trim() || DEFAULT_SETTINGS.dates).slice(0, 100),
+        eventStartIso: (next.eventStartIso.trim() || DEFAULT_SETTINGS.eventStartIso).slice(0, 40),
+        venue: (next.venue.trim() || DEFAULT_SETTINGS.venue).slice(0, 160),
         maxIndividualItems: Math.max(1, Math.min(20, Number(next.maxIndividualItems) || 3)),
         maxGroupItems: Math.max(1, Math.min(20, Number(next.maxGroupItems) || 2)),
         individualPos1: Math.max(0, Math.min(100, Number(next.individualPos1) || 0)),
@@ -1059,22 +1254,23 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       };
 
       const fullSettings: FestSettings = {
-        id: 'fest_config',
+        id: cloudSettings?.id || 'fest_config',
         isPublic: true,
         ...sanitized,
         updatedAt: new Date().toISOString(),
       };
 
       if (isCloudWriteMode) {
-        const path = 'settings/fest_config';
+        const docId = cloudSettings?.id || 'fest_config';
+        const path = `settings/${docId}`;
         try {
           if (cloudSettings) {
-            await updateDoc(doc(db, 'settings', 'fest_config'), {
+            await updateDoc(doc(db, 'settings', docId), {
               ...sanitized,
               updatedAt: serverTimestamp(),
             });
           } else {
-            await setDoc(doc(db, 'settings', 'fest_config'), {
+            await setDoc(doc(db, 'settings', docId), {
               isPublic: true,
               ...sanitized,
               updatedAt: serverTimestamp(),
@@ -1103,7 +1299,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
           handleFirestoreError(error, OperationType.WRITE, path);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           settings: fullSettings,
           results: prev.results.map((res) => ({
@@ -1116,7 +1312,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }));
       }
     },
-    [cloudResults, cloudSettings, firebaseUser, isCloudWriteMode]
+    [cloudResults, cloudSettings, firebaseUser, isCloudWriteMode, updateLocalStore]
   );
 
   // Admin Category & Section Management (with automatic cascade across programs, results, gallery, candidates)
@@ -1148,7 +1344,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       const { id: _id, isPublic: _p, updatedAt: _u, ...rest } = settings;
       await saveSettings({ ...rest, categories: nextCategories });
 
-      if (isCloudWriteMode && cloudHasTeams && firebaseUser) {
+      if (isCloudWriteMode && firebaseUser) {
         try {
           const batch = writeBatch(db);
           let ops = 0;
@@ -1176,7 +1372,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           programs: prev.programs.map((p) => (p.category === oldName ? { ...p, category: clean, updatedAt: now } : p)),
           results: prev.results.map((r) => (r.category === oldName ? { ...r, category: clean, updatedAt: now } : r)),
@@ -1197,7 +1393,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       const { id: _id, isPublic: _p, updatedAt: _u, ...rest } = settings;
       await saveSettings({ ...rest, categories: nextCategories });
 
-      if (isCloudWriteMode && cloudHasTeams && firebaseUser) {
+      if (isCloudWriteMode && firebaseUser) {
         try {
           const batch = writeBatch(db);
           let ops = 0;
@@ -1225,7 +1421,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           programs: prev.programs.map((p) => (p.category === name ? { ...p, category: safeFallback, updatedAt: now } : p)),
           results: prev.results.map((r) => (r.category === name ? { ...r, category: safeFallback, updatedAt: now } : r)),
@@ -1264,7 +1460,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       const { id: _id, isPublic: _p, updatedAt: _u, ...rest } = settings;
       await saveSettings({ ...rest, sections: nextSections });
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           const batch = writeBatch(db);
           let ops = 0;
@@ -1286,7 +1482,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           candidates: prev.candidates.map((c) => (c.section === oldName ? { ...c, section: clean, updatedAt: now } : c)),
           programs: prev.programs.map((p) =>
@@ -1308,7 +1504,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       const { id: _id, isPublic: _p, updatedAt: _u, ...rest } = settings;
       await saveSettings({ ...rest, sections: nextSections });
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           const batch = writeBatch(db);
           let ops = 0;
@@ -1330,7 +1526,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           candidates: prev.candidates.map((c) => (c.section === name ? { ...c, section: safeFallback, updatedAt: now } : c)),
           programs: prev.programs.map((p) =>
@@ -1368,7 +1564,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           teams: [...prev.teams, { id, ...payload, createdAt: now, updatedAt: now }],
         }));
@@ -1388,14 +1584,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         leaderName: input.leaderName.trim().slice(0, 120),
       };
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await updateDoc(doc(db, 'teams', id), { ...fields, updatedAt: serverTimestamp() });
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `teams/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           teams: prev.teams.map((t) => (t.id === id ? { ...t, ...fields, updatedAt: new Date().toISOString() } : t)),
         }));
@@ -1410,7 +1606,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       const motto = input.motto.trim().slice(0, 180);
       if (!leaderName) throw new Error('Leader display name cannot be empty.');
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await updateDoc(doc(db, 'teams', teamId), {
             leaderName,
@@ -1422,7 +1618,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           teams: prev.teams.map((t) =>
             t.id === teamId ? { ...t, leaderName, motto, updatedAt: now } : t
@@ -1444,14 +1640,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   const deleteTeam = useCallback(
     async (id: string) => {
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await deleteDoc(doc(db, 'teams', id));
         } catch (error) {
           handleFirestoreError(error, OperationType.DELETE, `teams/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           teams: prev.teams.filter((t) => t.id !== id),
           candidates: prev.candidates.filter((c) => c.teamId !== id),
@@ -1475,7 +1671,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         section: input.section,
       };
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await setDoc(doc(db, 'candidates', id), {
             ...payload,
@@ -1487,7 +1683,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           candidates: [...prev.candidates, { id, ...payload, createdAt: now, updatedAt: now }],
         }));
@@ -1505,14 +1701,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         section: input.section,
       };
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await updateDoc(doc(db, 'candidates', id), { ...fields, updatedAt: serverTimestamp() });
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `candidates/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           candidates: prev.candidates.map((c) => (c.id === id ? { ...c, ...fields, updatedAt: new Date().toISOString() } : c)),
         }));
@@ -1523,14 +1719,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCandidate = useCallback(
     async (id: string) => {
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await deleteDoc(doc(db, 'candidates', id));
         } catch (error) {
           handleFirestoreError(error, OperationType.DELETE, `candidates/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           candidates: prev.candidates.filter((c) => c.id !== id),
         }));
@@ -1572,7 +1768,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
       if (prepared.length === 0) return 0;
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           const batch = writeBatch(db);
           for (const c of prepared) {
@@ -1591,7 +1787,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
           handleFirestoreError(error, OperationType.WRITE, 'candidates/bulk');
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           candidates: [...prev.candidates, ...prepared],
         }));
@@ -1648,7 +1844,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => {
+        updateLocalStore((prev) => {
           const exists = prev.accounts.some((a) => a.id === accountId);
           if (exists) {
             return {
@@ -1702,7 +1898,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
           handleFirestoreError(error, OperationType.DELETE, `teamAccounts/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           accounts: prev.accounts.filter((a) => a.id !== id),
         }));
@@ -1724,21 +1920,23 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       groupSize: number;
       registrationOpen: boolean;
     }) => {
-      const id = sanitizeId(`prog-${input.name}-${Date.now().toString(36)}`);
+      const cleanName = input.name.trim().slice(0, 140);
+      if (!cleanName) throw new Error('Program name is required.');
+      const id = sanitizeId(`prog-${cleanName}-${Date.now().toString(36)}`);
       const payload = {
         isPublic: true,
-        name: input.name.trim().slice(0, 140),
+        name: cleanName,
         category: input.category,
         section: (input.section || 'General').trim().slice(0, 60),
         itemType: input.itemType,
-        stage: input.stage.trim().slice(0, 100),
-        scheduleTime: input.scheduleTime.trim().slice(0, 80),
+        stage: (input.stage.trim() || 'Main Stage').slice(0, 100),
+        scheduleTime: (input.scheduleTime.trim() || 'TBA').slice(0, 80),
         maxParticipantsPerTeam: Math.max(1, Math.min(20, Number(input.maxParticipantsPerTeam) || 1)),
         groupSize: input.itemType === 'Individual' ? 1 : Math.max(2, Math.min(15, Number(input.groupSize) || 3)),
         registrationOpen: Boolean(input.registrationOpen),
       };
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await setDoc(doc(db, 'programs', id), {
             ...payload,
@@ -1750,13 +1948,13 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           programs: [...prev.programs, { id, ...payload, createdAt: now, updatedAt: now }],
         }));
       }
     },
-    [cloudHasTeams, isCloudWriteMode]
+    [isCloudWriteMode, updateLocalStore]
   );
 
   const updateProgram = useCallback(
@@ -1774,51 +1972,178 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         registrationOpen: boolean;
       }
     ) => {
+      const cleanName = input.name.trim().slice(0, 140);
+      if (!cleanName) throw new Error('Program name is required.');
       const fields = {
-        name: input.name.trim().slice(0, 140),
+        name: cleanName,
         category: input.category,
         section: (input.section || 'General').trim().slice(0, 60),
         itemType: input.itemType,
-        stage: input.stage.trim().slice(0, 100),
-        scheduleTime: input.scheduleTime.trim().slice(0, 80),
+        stage: (input.stage.trim() || 'Main Stage').slice(0, 100),
+        scheduleTime: (input.scheduleTime.trim() || 'TBA').slice(0, 80),
         maxParticipantsPerTeam: Math.max(1, Math.min(20, Number(input.maxParticipantsPerTeam) || 1)),
         groupSize: input.itemType === 'Individual' ? 1 : Math.max(2, Math.min(15, Number(input.groupSize) || 3)),
         registrationOpen: Boolean(input.registrationOpen),
       };
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
+        const existsInCloud = (cloudPrograms || []).some((p) => p.id === id);
         try {
-          await updateDoc(doc(db, 'programs', id), { ...fields, updatedAt: serverTimestamp() });
+          if (existsInCloud) {
+            await updateDoc(doc(db, 'programs', id), { ...fields, updatedAt: serverTimestamp() });
+          } else {
+            await setDoc(doc(db, 'programs', id), {
+              isPublic: true,
+              ...fields,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `programs/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           programs: prev.programs.map((p) => (p.id === id ? { ...p, ...fields, updatedAt: new Date().toISOString() } : p)),
         }));
       }
     },
-    [cloudHasTeams, isCloudWriteMode]
+    [cloudPrograms, isCloudWriteMode, updateLocalStore]
   );
 
   const deleteProgram = useCallback(
     async (id: string) => {
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await deleteDoc(doc(db, 'programs', id));
         } catch (error) {
           handleFirestoreError(error, OperationType.DELETE, `programs/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           programs: prev.programs.filter((p) => p.id !== id),
           registrations: prev.registrations.filter((r) => r.programId !== id),
         }));
       }
     },
-    [cloudHasTeams, isCloudWriteMode]
+    [isCloudWriteMode, updateLocalStore]
+  );
+
+  const importEurekaPrograms = useCallback(
+    async (replaceExisting = false): Promise<number> => {
+      // Ensure categories A, B, C, D and sections Junior, Senior, General are configured
+      const requiredCats = ['A', 'B', 'C', 'D'];
+      const requiredSecs = ['Junior', 'Senior', 'General'];
+      const nextCats = replaceExisting
+        ? [...requiredCats]
+        : Array.from(new Set([...settings.categories, ...requiredCats])).slice(0, 20);
+      const nextSecs = Array.from(new Set([...requiredSecs, ...settings.sections])).slice(0, 15);
+      const needsSettingsUpdate =
+        requiredCats.some((c) => !settings.categories.includes(c)) ||
+        requiredSecs.some((s) => !settings.sections.includes(s)) ||
+        (replaceExisting && settings.categories.join(',') !== nextCats.join(','));
+
+      if (needsSettingsUpdate) {
+        const { id: _id, isPublic: _p, updatedAt: _u, ...rest } = settings;
+        await saveSettings({ ...rest, categories: nextCats, sections: nextSecs });
+      }
+
+      const keyOf = (p: { section?: string; name: string }) =>
+        `${(p.section || 'General').trim().toLowerCase()}::${p.name.trim().toLowerCase()}`;
+
+      if (isCloudWriteMode) {
+        const currentCloud = cloudPrograms || [];
+        const existingByKey = new Map(currentCloud.map((p) => [keyOf(p), p]));
+        const eurekaIds = new Set(EUREKA_PROGRAMS.map((p) => p.id));
+        const batch = writeBatch(db);
+        let written = 0;
+
+        if (replaceExisting) {
+          for (const old of currentCloud) {
+            if (!eurekaIds.has(old.id)) {
+              batch.delete(doc(db, 'programs', old.id));
+            }
+          }
+        }
+
+        for (const ep of EUREKA_PROGRAMS) {
+          const match = existingByKey.get(keyOf(ep));
+          if (match && !replaceExisting) {
+            // Update existing program in place so its details match the PDF exactly
+            batch.update(doc(db, 'programs', match.id), {
+              name: ep.name,
+              category: ep.category,
+              section: ep.section || 'General',
+              itemType: ep.itemType,
+              stage: ep.stage,
+              scheduleTime: ep.scheduleTime,
+              maxParticipantsPerTeam: ep.maxParticipantsPerTeam,
+              groupSize: ep.groupSize,
+              registrationOpen: ep.registrationOpen,
+              updatedAt: serverTimestamp(),
+            });
+            written += 1;
+          } else {
+            batch.set(doc(db, 'programs', ep.id), {
+              isPublic: true,
+              name: ep.name,
+              category: ep.category,
+              section: ep.section || 'General',
+              itemType: ep.itemType,
+              stage: ep.stage,
+              scheduleTime: ep.scheduleTime,
+              maxParticipantsPerTeam: ep.maxParticipantsPerTeam,
+              groupSize: ep.groupSize,
+              registrationOpen: ep.registrationOpen,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            written += 1;
+          }
+        }
+
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, 'programs/import-eureka');
+        }
+        return written;
+      }
+
+      const now = new Date().toISOString();
+      updateLocalStore((prev) => {
+        if (replaceExisting) {
+          return {
+            ...prev,
+            eurekaProgramsSeeded: true,
+            programs: EUREKA_PROGRAMS.map((ep) => ({ ...ep, updatedAt: now })),
+          };
+        }
+        const byKey = new Map(prev.programs.map((p) => [keyOf(p), p]));
+        const merged = [...prev.programs];
+        for (const ep of EUREKA_PROGRAMS) {
+          const k = keyOf(ep);
+          const existing = byKey.get(k);
+          if (existing) {
+            const idx = merged.findIndex((p) => p.id === existing.id);
+            if (idx >= 0) {
+              merged[idx] = { ...existing, ...ep, id: existing.id, updatedAt: now };
+            }
+          } else {
+            merged.push({ ...ep, createdAt: now, updatedAt: now });
+          }
+        }
+        return {
+          ...prev,
+          eurekaProgramsSeeded: true,
+          programs: merged,
+        };
+      });
+      return EUREKA_PROGRAMS.length;
+    },
+    [cloudPrograms, isCloudWriteMode, saveSettings, settings, updateLocalStore]
   );
 
   // Registrations CRUD with Strict Validation
@@ -1856,7 +2181,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         createdByUid: firebaseUser?.uid || session?.uid || 'demo-leader',
       };
 
-      if (isCloudWriteMode && cloudHasTeams && firebaseUser) {
+      if (isCloudWriteMode && firebaseUser) {
         try {
           await setDoc(doc(db, 'registrations', id), {
             ...payload,
@@ -1869,7 +2194,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           registrations: [...prev.registrations, { id, ...payload, createdAt: now, updatedAt: now }],
         }));
@@ -1908,7 +2233,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         chestNumbers: selectedCands.map((c) => c.chestNumber.slice(0, 24)).slice(0, 12),
       };
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await updateDoc(doc(db, 'registrations', id), {
             ...fields,
@@ -1918,7 +2243,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
           handleFirestoreError(error, OperationType.UPDATE, `registrations/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           registrations: prev.registrations.map((r) =>
             r.id === id ? { ...r, ...fields, updatedAt: new Date().toISOString() } : r
@@ -1932,14 +2257,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   const deleteRegistration = useCallback(
     async (id: string) => {
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await deleteDoc(doc(db, 'registrations', id));
         } catch (error) {
           handleFirestoreError(error, OperationType.DELETE, `registrations/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           registrations: prev.registrations.filter((r) => r.id !== id),
         }));
@@ -1964,7 +2289,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
       const publishedByUid = firebaseUser?.uid || session?.uid || 'demo-admin';
 
-      if (isCloudWriteMode && cloudHasTeams && firebaseUser) {
+      if (isCloudWriteMode && firebaseUser) {
         const exists = (cloudResults || []).some((r) => r.id === resultId);
         const path = `results/${resultId}`;
         try {
@@ -1995,7 +2320,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => {
+        updateLocalStore((prev) => {
           const exists = prev.results.some((r) => r.id === resultId);
           const nextDoc: ProgramResult = {
             id: resultId,
@@ -2023,14 +2348,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   const deleteProgramResult = useCallback(
     async (resultId: string) => {
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await deleteDoc(doc(db, 'results', resultId));
         } catch (error) {
           handleFirestoreError(error, OperationType.DELETE, `results/${resultId}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           results: prev.results.filter((r) => r.id !== resultId),
         }));
@@ -2052,7 +2377,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         createdByUid: firebaseUser?.uid || session?.uid || 'demo-admin',
       };
 
-      if (isCloudWriteMode && cloudHasTeams && firebaseUser) {
+      if (isCloudWriteMode && firebaseUser) {
         try {
           await setDoc(doc(db, 'updates', id), {
             ...payload,
@@ -2065,7 +2390,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           updates: [{ id, ...payload, createdAt: now, updatedAt: now }, ...prev.updates],
         }));
@@ -2083,14 +2408,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         authorName: input.authorName.trim().slice(0, 100) || 'Festival Control Desk',
       };
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await updateDoc(doc(db, 'updates', id), { ...fields, updatedAt: serverTimestamp() });
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `updates/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           updates: prev.updates.map((u) => (u.id === id ? { ...u, ...fields, updatedAt: new Date().toISOString() } : u)),
         }));
@@ -2101,14 +2426,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   const deleteUpdate = useCallback(
     async (id: string) => {
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await deleteDoc(doc(db, 'updates', id));
         } catch (error) {
           handleFirestoreError(error, OperationType.DELETE, `updates/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           updates: prev.updates.filter((u) => u.id !== id),
         }));
@@ -2139,7 +2464,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         uploadedByUid: firebaseUser?.uid || session?.uid || 'demo-admin',
       };
 
-      if (isCloudWriteMode && cloudHasTeams && firebaseUser) {
+      if (isCloudWriteMode && firebaseUser) {
         try {
           await setDoc(doc(db, 'downloads', id), {
             ...payload,
@@ -2151,7 +2476,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           downloads: [{ id, ...payload, createdAt: now }, ...prev.downloads],
         }));
@@ -2162,14 +2487,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   const deleteDownload = useCallback(
     async (id: string) => {
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await deleteDoc(doc(db, 'downloads', id));
         } catch (error) {
           handleFirestoreError(error, OperationType.DELETE, `downloads/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           downloads: prev.downloads.filter((d) => d.id !== id),
         }));
@@ -2203,7 +2528,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         status,
       };
 
-      if (isCloudWriteMode && cloudHasTeams && firebaseUser) {
+      if (isCloudWriteMode && firebaseUser) {
         try {
           await setDoc(doc(db, 'gallery', id), {
             ...payload,
@@ -2216,7 +2541,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           gallery: [{ id, ...payload, createdAt: now, updatedAt: now }, ...prev.gallery],
         }));
@@ -2227,7 +2552,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   const moderateGalleryPhoto = useCallback(
     async (id: string, status: GalleryStatus) => {
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await updateDoc(doc(db, 'gallery', id), {
             status,
@@ -2237,7 +2562,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
           handleFirestoreError(error, OperationType.UPDATE, `gallery/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           gallery: prev.gallery.map((g) => (g.id === id ? { ...g, status, updatedAt: new Date().toISOString() } : g)),
         }));
@@ -2248,14 +2573,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   const deleteGalleryPhoto = useCallback(
     async (id: string) => {
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await deleteDoc(doc(db, 'gallery', id));
         } catch (error) {
           handleFirestoreError(error, OperationType.DELETE, `gallery/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           gallery: prev.gallery.filter((g) => g.id !== id),
         }));
@@ -2304,7 +2629,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         notes: cleanNotes,
       };
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await setDoc(doc(db, 'schedules', id), {
             ...payload,
@@ -2316,7 +2641,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }
       } else {
         const now = new Date().toISOString();
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           schedules: [...prev.schedules, { id, ...payload, createdAt: now, updatedAt: now }],
         }));
@@ -2365,7 +2690,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         notes: cleanNotes,
       };
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await updateDoc(doc(db, 'schedules', id), {
             ...patch,
@@ -2375,7 +2700,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
           handleFirestoreError(error, OperationType.UPDATE, `schedules/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           schedules: prev.schedules.map((s) =>
             s.id === id ? { ...s, ...patch, updatedAt: new Date().toISOString() } : s
@@ -2388,14 +2713,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   const deleteScheduleEntry = useCallback(
     async (id: string) => {
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           await deleteDoc(doc(db, 'schedules', id));
         } catch (error) {
           handleFirestoreError(error, OperationType.DELETE, `schedules/${id}`);
         }
       } else {
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           schedules: prev.schedules.filter((s) => s.id !== id),
         }));
@@ -2438,7 +2763,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       const created: ScheduleEntry[] = [];
       const now = new Date().toISOString();
 
-      if (isCloudWriteMode && cloudHasTeams) {
+      if (isCloudWriteMode) {
         try {
           // Commit in chunks of 400 to respect Firestore 500-op batch limit
           for (let offset = 0; offset < valid.length; offset += 400) {
@@ -2469,7 +2794,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
             updatedAt: now,
           });
         });
-        setDemoStore((prev) => ({
+        updateLocalStore((prev) => ({
           ...prev,
           schedules: [...prev.schedules, ...created],
         }));
@@ -2481,7 +2806,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
   );
 
   const clearAllScheduleEntries = useCallback(async () => {
-    if (isCloudWriteMode && cloudHasTeams) {
+    if (isCloudWriteMode) {
       const targetList = cloudSchedules || [];
       try {
         for (let offset = 0; offset < targetList.length; offset += 400) {
@@ -2496,7 +2821,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         handleFirestoreError(error, OperationType.DELETE, 'schedules/clear');
       }
     } else {
-      setDemoStore((prev) => ({
+      updateLocalStore((prev) => ({
         ...prev,
         schedules: [],
       }));
@@ -2506,7 +2831,8 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
   const value: FestivalContextValue = {
     authReady,
     session,
-    cloudSynced: useCloudRead,
+    cloudSynced: cloudHasData,
+    hasLocalEdits,
     isSeeding,
     settings,
     teams,
@@ -2544,6 +2870,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     createProgram,
     updateProgram,
     deleteProgram,
+    importEurekaPrograms,
     createRegistration,
     updateRegistration,
     deleteRegistration,
