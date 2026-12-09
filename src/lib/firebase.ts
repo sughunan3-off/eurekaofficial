@@ -33,6 +33,11 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'mtshiblurahman@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAILS = [
+  'mtshiblurahman@gmail.com',
+  'haseebabdul3843@gmail.com',
+];
+export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 
 export enum OperationType {
   CREATE = 'create',

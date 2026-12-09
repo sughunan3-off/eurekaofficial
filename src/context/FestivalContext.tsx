@@ -24,7 +24,7 @@ import {
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
   auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
+  BOOTSTRAPPED_ADMIN_EMAILS,
   db,
   googleProvider,
   handleFirestoreError,
@@ -591,7 +591,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     const email = (user.email || '').toLowerCase();
     const displayName = user.displayName || email.split('@')[0] || 'User';
 
-    if (email === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase() && user.emailVerified) {
+    if (BOOTSTRAPPED_ADMIN_EMAILS.includes(email) && user.emailVerified) {
       return {
         uid: user.uid,
         email,

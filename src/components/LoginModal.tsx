@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, LogOut, ShieldCheck, Users, X } from 'lucide-react';
+import { AlertCircle, Check, Copy, ExternalLink, LogOut, ShieldCheck, Users, X } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
 import { useToast } from '../context/ToastContext';
+import { FIREBASE_PROJECT_ID } from '../lib/firebase';
 import type { PageView } from '../types/festival';
 
 interface LoginModalProps {
@@ -40,10 +41,13 @@ export function LoginModal({ open, onClose, onAuthenticated }: LoginModalProps) 
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [unauthorizedHost, setUnauthorizedHost] = useState('');
+  const [copiedHost, setCopiedHost] = useState(false);
   const [unassignedEmail, setUnassignedEmail] = useState('');
 
   const handleFirebaseSignIn = async () => {
     setErrorMsg('');
+    setUnauthorizedHost('');
     setUnassignedEmail('');
     setSubmitting(true);
     try {
@@ -62,9 +66,15 @@ export function LoginModal({ open, onClose, onAuthenticated }: LoginModalProps) 
       }
       setUnassignedEmail(sess.email);
     } catch (err) {
+      const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code) : '';
       const msg = err instanceof Error ? err.message : 'Unable to sign in with Firebase.';
-      if (msg.includes('popup-closed-by-user')) {
+      if (code === 'auth/unauthorized-domain' || msg.includes('auth/unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setUnauthorizedHost(host || 'this domain');
+      } else if (code === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')) {
         setErrorMsg('Sign-in window was closed before completing authentication.');
+      } else if (code === 'auth/popup-blocked' || msg.includes('popup-blocked')) {
+        setErrorMsg('Your browser blocked the Google sign-in popup. Please allow popups for this site and try again.');
       } else {
         setErrorMsg(msg);
       }
@@ -73,8 +83,21 @@ export function LoginModal({ open, onClose, onAuthenticated }: LoginModalProps) 
     }
   };
 
+  const handleCopyHost = async () => {
+    if (!unauthorizedHost) return;
+    try {
+      await navigator.clipboard.writeText(unauthorizedHost);
+      setCopiedHost(true);
+      notify(`Copied "${unauthorizedHost}" to clipboard.`, 'info');
+      setTimeout(() => setCopiedHost(false), 2000);
+    } catch {
+      notify('Select and copy the domain shown above.', 'warning');
+    }
+  };
+
   const handleSwitchAccount = async () => {
     setErrorMsg('');
+    setUnauthorizedHost('');
     setUnassignedEmail('');
     setSubmitting(true);
     try {
@@ -86,6 +109,7 @@ export function LoginModal({ open, onClose, onAuthenticated }: LoginModalProps) 
   };
 
   const activeUnassigned = unassignedEmail || (session?.mode === 'firebase' && session.role === 'viewer' ? session.email : '');
+  const firebaseAuthSettingsUrl = `https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`;
 
   return (
     <AnimatePresence>
@@ -145,6 +169,44 @@ export function LoginModal({ open, onClose, onAuthenticated }: LoginModalProps) 
                 </div>
               </div>
 
+              {unauthorizedHost && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="h-4.5 w-4.5 text-rose-700 shrink-0 mt-0.5" />
+                    <div className="text-xs text-rose-950 space-y-1 min-w-0">
+                      <p className="font-semibold">Domain Not Yet Authorized in Firebase</p>
+                      <p className="text-rose-900/90 leading-relaxed">
+                        Add this site&apos;s domain to <span className="font-semibold">Firebase Console → Authentication → Settings → Authorized domains</span>, then click Sign In again:
+                      </p>
+                      <div className="mt-2 flex items-center gap-2 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5">
+                        <code className="flex-1 truncate font-mono text-[11px] font-semibold text-slate-800">
+                          {unauthorizedHost}
+                        </code>
+                        <button
+                          type="button"
+                          onClick={handleCopyHost}
+                          className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                        >
+                          {copiedHost ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
+                          <span>{copiedHost ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="pl-7">
+                    <a
+                      href={firebaseAuthSettingsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 transition-colors"
+                    >
+                      <span>Open Firebase Authorized Domains</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                </div>
+              )}
+
               {activeUnassigned && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-2.5">
                   <div className="flex items-start gap-2.5">
@@ -195,7 +257,13 @@ export function LoginModal({ open, onClose, onAuthenticated }: LoginModalProps) 
                 className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 shadow-xs hover:border-cyan-500 hover:bg-slate-50 transition-all disabled:opacity-60 cursor-pointer"
               >
                 <GoogleMark />
-                <span>{submitting ? 'Connecting Firebase Account...' : 'Sign in with Firebase (Google Account)'}</span>
+                <span>
+                  {submitting
+                    ? 'Connecting Firebase Account...'
+                    : unauthorizedHost
+                      ? 'Retry Firebase Sign In'
+                      : 'Sign in with Firebase (Google Account)'}
+                </span>
               </button>
             </div>
           </motion.div>

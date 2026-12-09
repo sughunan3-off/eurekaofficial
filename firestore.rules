@@ -55,6 +55,7 @@ service cloud.firestore {
     function isAdmin() {
       return isVerified() && (
         request.auth.token.email == 'mtshiblurahman@gmail.com' ||
+        request.auth.token.email == 'haseebabdul3843@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
         (hasTeamAccount() && getTeamAccount().role == 'admin')
       );

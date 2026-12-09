@@ -27,6 +27,18 @@ const formatSectionCategoryLabel = (sec: string): string => {
   return /category$/i.test(clean) ? clean : `${clean} Category`;
 };
 
+const isGeneralSection = (sec?: string): boolean =>
+  ((sec || 'General').trim() || 'General').toLowerCase() === 'general';
+
+const formatProgramQuotaText = (prog: Program): string => {
+  if (!isGeneralSection(prog.section)) {
+    return String(prog.maxParticipantsPerTeam);
+  }
+  return prog.itemType === 'Group'
+    ? `MAX ${prog.maxParticipantsPerTeam}/TEAM · ${prog.groupSize} MEM`
+    : `MAX ${prog.maxParticipantsPerTeam}/TEAM`;
+};
+
 export function AdminPrintLists({ mode }: AdminPrintListsProps) {
   const { settings, programs, teams, candidates } = useFestival();
   const { notify } = useToast();
@@ -324,7 +336,7 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
         doc.text('Format / Area', xFormat + colFormatW / 2, startY + 5.4, { align: 'center' });
         doc.text('Stage & Timing', xStage + colStageW / 2, startY + 5.4, { align: 'center' });
         if (includeProgramRules) {
-          doc.text('Quota / Status', xRules + colRulesW / 2, startY + 5.4, { align: 'center' });
+          doc.text('Quota', xRules + colRulesW / 2, startY + 5.4, { align: 'center' });
         }
         return startY + headerH;
       };
@@ -399,10 +411,7 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
               ? `${prog.stage} (${prog.scheduleTime})`
               : prog.stage || 'Main Stage';
             const stageLines = doc.splitTextToSize(stageText.toUpperCase(), colStageW - 4.5) as string[];
-            const ruleText =
-              prog.itemType === 'Group'
-                ? `MAX ${prog.maxParticipantsPerTeam}/TEAM · ${prog.groupSize} MEM · ${prog.registrationOpen ? 'OPEN' : 'CLOSED'}`
-                : `MAX ${prog.maxParticipantsPerTeam}/TEAM · ${prog.registrationOpen ? 'OPEN' : 'CLOSED'}`;
+            const ruleText = formatProgramQuotaText(prog);
             const ruleLines = includeProgramRules
               ? (doc.splitTextToSize(ruleText, colRulesW - 4.5) as string[])
               : [];
@@ -467,9 +476,16 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
             stageLines.forEach((ln, i) => doc.text(ln, xStage + 2.2, stageStartY + i * 3.9));
 
             if (includeProgramRules) {
-              doc.setFontSize(8.0);
-              const ruleStartY = y + (rowH - ruleLines.length * 3.7) / 2 + 2.8;
-              ruleLines.forEach((ln, i) => doc.text(ln, xRules + 2.2, ruleStartY + i * 3.7));
+              if (!isGeneralSection(prog.section)) {
+                doc.setFont('times', 'normal');
+                doc.setFontSize(9.0);
+                doc.text(ruleText, xRules + colRulesW / 2, vMid, { align: 'center' });
+              } else {
+                doc.setFont('times', 'normal');
+                doc.setFontSize(8.0);
+                const ruleStartY = y + (rowH - ruleLines.length * 3.7) / 2 + 2.8;
+                ruleLines.forEach((ln, i) => doc.text(ln, xRules + 2.2, ruleStartY + i * 3.7));
+              }
             }
 
             y += rowH;
@@ -837,7 +853,7 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                   onChange={(e) => setIncludeProgramRules(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 accent-slate-900"
                 />
-                <span>Show Quota &amp; Status</span>
+                <span>Show Quota</span>
               </label>
             </div>
           </div>
@@ -984,7 +1000,7 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                                   <th className="py-2.5 px-2 text-center w-[16%]">Format / Area</th>
                                   <th className="py-2.5 px-3 text-center w-[21%]">Stage &amp; Timing</th>
                                   {includeProgramRules && (
-                                    <th className="py-2.5 px-2.5 text-center w-[18%]">Quota / Status</th>
+                                    <th className="py-2.5 px-2.5 text-center w-[18%]">Quota</th>
                                   )}
                                 </tr>
                               </thead>
@@ -1031,14 +1047,14 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                                         )}
                                       </td>
                                       {includeProgramRules && (
-                                        <td className={`py-2 px-2.5 text-left align-middle uppercase text-[11px] ${rowBorderB}`}>
-                                          <div>
-                                            Max {prog.maxParticipantsPerTeam}/team
-                                            {prog.itemType === 'Group' ? ` · ${prog.groupSize} mem.` : ''}
-                                          </div>
-                                          <div className="font-semibold">
-                                            {prog.registrationOpen ? 'OPEN' : 'CLOSED'}
-                                          </div>
+                                        <td
+                                          className={`py-2 px-2.5 align-middle uppercase ${
+                                            isGeneralSection(prog.section)
+                                              ? 'text-left text-[11px]'
+                                              : 'text-center text-xs font-medium'
+                                          } ${rowBorderB}`}
+                                        >
+                                          {formatProgramQuotaText(prog)}
                                         </td>
                                       )}
                                     </tr>
@@ -1133,7 +1149,7 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                                         <th className="py-2.5 px-2 text-center w-[16%]">Format / Area</th>
                                         <th className="py-2.5 px-3 text-center w-[21%]">Stage &amp; Timing</th>
                                         {includeProgramRules && (
-                                          <th className="py-2.5 px-2.5 text-center w-[18%]">Quota / Status</th>
+                                          <th className="py-2.5 px-2.5 text-center w-[18%]">Quota</th>
                                         )}
                                       </tr>
                                     </thead>
@@ -1180,14 +1196,14 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                                               )}
                                             </td>
                                             {includeProgramRules && (
-                                              <td className={`py-2 px-2.5 text-left align-middle uppercase text-[11px] ${rowBorderB}`}>
-                                                <div>
-                                                  Max {prog.maxParticipantsPerTeam}/team
-                                                  {prog.itemType === 'Group' ? ` · ${prog.groupSize} mem.` : ''}
-                                                </div>
-                                                <div className="font-semibold">
-                                                  {prog.registrationOpen ? 'OPEN' : 'CLOSED'}
-                                                </div>
+                                              <td
+                                                className={`py-2 px-2.5 align-middle uppercase ${
+                                                  isGeneralSection(prog.section)
+                                                    ? 'text-left text-[11px]'
+                                                    : 'text-center text-xs font-medium'
+                                                } ${rowBorderB}`}
+                                              >
+                                                {formatProgramQuotaText(prog)}
                                               </td>
                                             )}
                                           </tr>
