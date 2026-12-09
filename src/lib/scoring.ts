@@ -271,10 +271,20 @@ export function validateRegistrationAttempt(params: {
     };
   }
 
+  const requiredSection = (program.section || 'General').trim();
+  const enforceSection = requiredSection.toLowerCase() !== 'general';
+
   for (const cid of selectedCandidateIds) {
     const candidate = candidates.find((c) => c.id === cid);
     if (!candidate || candidate.teamId !== teamId) {
       return { ok: false, reason: 'Selected candidate does not belong to your team.' };
+    }
+
+    if (enforceSection && candidate.section.trim().toLowerCase() !== requiredSection.toLowerCase()) {
+      return {
+        ok: false,
+        reason: `${candidate.name} (${candidate.section}) is not eligible for ${requiredSection} section program "${program.name}".`,
+      };
     }
 
     const alreadyInProgram = teamEntriesForProgram.some((r) => r.candidateIds.includes(cid));

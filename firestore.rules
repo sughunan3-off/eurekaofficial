@@ -218,12 +218,13 @@ service cloud.firestore {
           'maxParticipantsPerTeam', 'groupSize', 'registrationOpen', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'isPublic', 'name', 'category', 'itemType', 'stage', 'scheduleTime',
+          'isPublic', 'name', 'category', 'section', 'itemType', 'stage', 'scheduleTime',
           'maxParticipantsPerTeam', 'groupSize', 'registrationOpen', 'createdAt', 'updatedAt'
         ]) &&
         data.isPublic == true &&
         isNonEmptyString(data.name, 140) &&
         isNonEmptyString(data.category, 60) &&
+        (!('section' in data) || isBoundedString(data.section, 60)) &&
         data.itemType in ['Individual', 'Group'] &&
         isNonEmptyString(data.stage, 100) &&
         isNonEmptyString(data.scheduleTime, 80) &&
@@ -493,7 +494,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'category', 'itemType', 'stage', 'scheduleTime',
+          'name', 'category', 'section', 'itemType', 'stage', 'scheduleTime',
           'maxParticipantsPerTeam', 'groupSize', 'registrationOpen', 'updatedAt'
         ]) &&
         isAdmin();

@@ -106,6 +106,7 @@ export interface Program {
   isPublic: boolean;
   name: string;
   category: ProgramCategory;
+  section?: CandidateSection;
   itemType: ItemType;
   stage: string;
   scheduleTime: string;

@@ -120,6 +120,7 @@
         "isPublic": { "type": "boolean" },
         "name": { "type": "string", "maxLength": 140 },
         "category": { "type": "string", "maxLength": 60 },
+        "section": { "type": "string", "maxLength": 60 },
         "itemType": { "type": "string", "enum": ["Individual", "Group"] },
         "stage": { "type": "string", "maxLength": 100 },
         "scheduleTime": { "type": "string", "maxLength": 80 },

@@ -205,6 +205,7 @@ interface FestivalContextValue {
   createProgram: (input: {
     name: string;
     category: ProgramCategory;
+    section?: CandidateSection;
     itemType: ItemType;
     stage: string;
     scheduleTime: string;
@@ -217,6 +218,7 @@ interface FestivalContextValue {
     input: {
       name: string;
       category: ProgramCategory;
+      section?: CandidateSection;
       itemType: ItemType;
       stage: string;
       scheduleTime: string;
@@ -850,6 +852,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
           isPublic: true,
           name: prog.name.slice(0, 140),
           category: prog.category,
+          section: (prog.section || 'General').trim().slice(0, 60),
           itemType: prog.itemType,
           stage: prog.stage.slice(0, 100),
           scheduleTime: prog.scheduleTime.slice(0, 80),
@@ -1271,6 +1274,12 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
               ops += 1;
             }
           }
+          for (const p of programs) {
+            if ((p.section || 'General') === oldName) {
+              batch.update(doc(db, 'programs', p.id), { section: clean, updatedAt: serverTimestamp() });
+              ops += 1;
+            }
+          }
           if (ops > 0) await batch.commit();
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, 'section-rename-cascade');
@@ -1280,10 +1289,13 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         setDemoStore((prev) => ({
           ...prev,
           candidates: prev.candidates.map((c) => (c.section === oldName ? { ...c, section: clean, updatedAt: now } : c)),
+          programs: prev.programs.map((p) =>
+            (p.section || 'General') === oldName ? { ...p, section: clean, updatedAt: now } : p
+          ),
         }));
       }
     },
-    [candidates, cloudHasTeams, isCloudWriteMode, saveSettings, settings]
+    [candidates, programs, cloudHasTeams, isCloudWriteMode, saveSettings, settings]
   );
 
   const deleteSection = useCallback(
@@ -1306,6 +1318,12 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
               ops += 1;
             }
           }
+          for (const p of programs) {
+            if ((p.section || 'General') === name) {
+              batch.update(doc(db, 'programs', p.id), { section: safeFallback, updatedAt: serverTimestamp() });
+              ops += 1;
+            }
+          }
           if (ops > 0) await batch.commit();
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, 'section-delete-cascade');
@@ -1315,10 +1333,13 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         setDemoStore((prev) => ({
           ...prev,
           candidates: prev.candidates.map((c) => (c.section === name ? { ...c, section: safeFallback, updatedAt: now } : c)),
+          programs: prev.programs.map((p) =>
+            (p.section || 'General') === name ? { ...p, section: safeFallback, updatedAt: now } : p
+          ),
         }));
       }
     },
-    [candidates, cloudHasTeams, isCloudWriteMode, saveSettings, settings]
+    [candidates, programs, cloudHasTeams, isCloudWriteMode, saveSettings, settings]
   );
 
   // Teams CRUD
@@ -1695,6 +1716,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     async (input: {
       name: string;
       category: ProgramCategory;
+      section?: CandidateSection;
       itemType: ItemType;
       stage: string;
       scheduleTime: string;
@@ -1707,6 +1729,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         isPublic: true,
         name: input.name.trim().slice(0, 140),
         category: input.category,
+        section: (input.section || 'General').trim().slice(0, 60),
         itemType: input.itemType,
         stage: input.stage.trim().slice(0, 100),
         scheduleTime: input.scheduleTime.trim().slice(0, 80),
@@ -1742,6 +1765,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       input: {
         name: string;
         category: ProgramCategory;
+        section?: CandidateSection;
         itemType: ItemType;
         stage: string;
         scheduleTime: string;
@@ -1753,6 +1777,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       const fields = {
         name: input.name.trim().slice(0, 140),
         category: input.category,
+        section: (input.section || 'General').trim().slice(0, 60),
         itemType: input.itemType,
         stage: input.stage.trim().slice(0, 100),
         scheduleTime: input.scheduleTime.trim().slice(0, 80),

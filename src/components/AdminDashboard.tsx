@@ -175,6 +175,7 @@ export function AdminDashboard() {
     id: '',
     name: '',
     category: (settings.categories[0] || 'Science') as ProgramCategory,
+    section: (settings.sections.find((s) => s.toLowerCase() === 'junior') || settings.sections[0] || 'General') as CandidateSection,
     itemType: 'Individual' as ItemType,
     stage: '',
     scheduleTime: '',
@@ -184,6 +185,7 @@ export function AdminDashboard() {
   });
   const [progSearch, setProgSearch] = useState('');
   const [progCatFilter, setProgCatFilter] = useState<ProgramCategory | 'All'>('All');
+  const [progSectionFilter, setProgSectionFilter] = useState<CandidateSection | 'All'>('All');
 
   // --- Categories & Sections Manager State ---
   const [newCategoryName, setNewCategoryName] = useState('');
@@ -233,8 +235,14 @@ export function AdminDashboard() {
       setCandForm((prev) =>
         settings.sections.includes(prev.section) ? prev : { ...prev, section: settings.sections[0] }
       );
+      setProgForm((prev) =>
+        settings.sections.includes(prev.section) ? prev : { ...prev, section: settings.sections[0] }
+      );
+      if (progSectionFilter !== 'All' && !settings.sections.includes(progSectionFilter)) {
+        setProgSectionFilter('All');
+      }
     }
-  }, [settings.sections]);
+  }, [settings.sections, progSectionFilter]);
 
   const pendingPhotosCount = useMemo(
     () => gallery.filter((g) => g.status === 'pending').length,
@@ -252,12 +260,26 @@ export function AdminDashboard() {
 
   const filteredPrograms = useMemo(() => {
     const q = progSearch.trim().toLowerCase();
-    return programs.filter((p) => {
-      if (progCatFilter !== 'All' && p.category !== progCatFilter) return false;
-      if (!q) return true;
-      return p.name.toLowerCase().includes(q) || p.stage.toLowerCase().includes(q);
-    });
-  }, [programs, progSearch, progCatFilter]);
+    const sectionOrder = (sec?: string) => {
+      const s = (sec || 'General').toLowerCase();
+      if (s === 'junior') return 0;
+      if (s === 'senior') return 1;
+      if (s === 'general') return 2;
+      return 3;
+    };
+    return programs
+      .filter((p) => {
+        if (progCatFilter !== 'All' && p.category !== progCatFilter) return false;
+        if (progSectionFilter !== 'All' && (p.section || 'General') !== progSectionFilter) return false;
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.stage.toLowerCase().includes(q) ||
+          (p.section || 'General').toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => sectionOrder(a.section) - sectionOrder(b.section) || a.name.localeCompare(b.name));
+  }, [programs, progSearch, progCatFilter, progSectionFilter]);
 
   const filteredGallery = useMemo(() => {
     if (galStatusFilter === 'all') return gallery;
@@ -393,6 +415,7 @@ export function AdminDashboard() {
         id: '',
         name: '',
         category: settings.categories[0] || 'Science',
+        section: settings.sections.find((s) => s.toLowerCase() === 'junior') || settings.sections[0] || 'General',
         itemType: 'Individual',
         stage: '',
         scheduleTime: '',
@@ -1436,7 +1459,7 @@ export function AdminDashboard() {
                 <h3 className="font-display text-base font-semibold text-slate-900">
                   {progForm.id ? 'Edit Program' : 'Create Science / Arts Program'}
                 </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
                   <input
                     type="text"
                     required
@@ -1445,6 +1468,18 @@ export function AdminDashboard() {
                     onChange={(e) => setProgForm({ ...progForm, name: e.target.value })}
                     className={`lg:col-span-2 ${INPUT_CLS}`}
                   />
+                  <select
+                    aria-label="Program Section"
+                    value={progForm.section}
+                    onChange={(e) => setProgForm({ ...progForm, section: e.target.value as CandidateSection })}
+                    className={INPUT_CLS}
+                  >
+                    {settings.sections.map((sec) => (
+                      <option key={sec} value={sec}>
+                        {sec} Section
+                      </option>
+                    ))}
+                  </select>
                   <select
                     value={progForm.itemType}
                     onChange={(e) =>
@@ -1476,7 +1511,7 @@ export function AdminDashboard() {
                     placeholder="Stage / Venue"
                     value={progForm.stage}
                     onChange={(e) => setProgForm({ ...progForm, stage: e.target.value })}
-                    className={INPUT_CLS}
+                    className={`lg:col-span-2 ${INPUT_CLS}`}
                   />
                   <input
                     type="text"
@@ -1533,6 +1568,10 @@ export function AdminDashboard() {
                             id: '',
                             name: '',
                             category: settings.categories[0] || 'Science',
+                            section:
+                              settings.sections.find((s) => s.toLowerCase() === 'junior') ||
+                              settings.sections[0] ||
+                              'General',
                             itemType: 'Individual',
                             stage: '',
                             scheduleTime: '',
@@ -1566,29 +1605,46 @@ export function AdminDashboard() {
                       type="text"
                       value={progSearch}
                       onChange={(e) => setProgSearch(e.target.value)}
-                      placeholder="Search programs or venues..."
+                      placeholder="Search programs, sections, or venues..."
                       className="w-full rounded-lg border border-slate-300 bg-slate-50 py-1.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none"
                     />
                   </div>
-                  <select
-                    value={progCatFilter}
-                    onChange={(e) => setProgCatFilter(e.target.value as ProgramCategory | 'All')}
-                    className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm text-slate-900 focus:border-cyan-600 focus:outline-none"
-                  >
-                    <option value="All">All Categories</option>
-                    {settings.categories.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {cat}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="Filter programs by section"
+                      value={progSectionFilter}
+                      onChange={(e) => setProgSectionFilter(e.target.value as CandidateSection | 'All')}
+                      className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm text-slate-900 focus:border-cyan-600 focus:outline-none"
+                    >
+                      <option value="All">All Sections ({programs.length})</option>
+                      {settings.sections.map((sec) => (
+                        <option key={sec} value={sec}>
+                          {sec} Section ({programs.filter((p) => (p.section || 'General') === sec).length})
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Filter programs by category"
+                      value={progCatFilter}
+                      onChange={(e) => setProgCatFilter(e.target.value as ProgramCategory | 'All')}
+                      className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-sm text-slate-900 focus:border-cyan-600 focus:outline-none"
+                    >
+                      <option value="All">All Categories</option>
+                      {settings.categories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[820px] text-left border-collapse">
+                  <table className="w-full min-w-[860px] text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 bg-slate-50/70 text-xs text-slate-500">
                         <th className="py-3 px-5 font-medium">Program</th>
+                        <th className="py-3 px-4 font-medium">Section</th>
                         <th className="py-3 px-4 font-medium">Type &amp; Category</th>
                         <th className="py-3 px-4 font-medium">Stage &amp; Time</th>
                         <th className="py-3 px-4 font-medium text-center">Slots / Size</th>
@@ -1597,9 +1653,22 @@ export function AdminDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200/80 text-sm">
-                      {filteredPrograms.map((p) => (
+                      {filteredPrograms.map((p) => {
+                        const sec = p.section || 'General';
+                        const secBadgeCls =
+                          sec.toLowerCase() === 'junior'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : sec.toLowerCase() === 'senior'
+                              ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200';
+                        return (
                         <tr key={p.id} className="hover:bg-slate-50">
                           <td className="py-3.5 px-5 font-medium text-slate-900">{p.name}</td>
+                          <td className="py-3.5 px-4 text-xs">
+                            <span className={`inline-flex items-center rounded-md border px-2 py-0.5 font-semibold ${secBadgeCls}`}>
+                              {sec}
+                            </span>
+                          </td>
                           <td className="py-3.5 px-4 text-xs">
                             <span className={p.itemType === 'Individual' ? 'text-cyan-700 font-semibold' : 'text-amber-700 font-semibold'}>
                               {p.itemType}
@@ -1618,7 +1687,7 @@ export function AdminDashboard() {
                             <button
                               type="button"
                               onClick={async () => {
-                                await updateProgram(p.id, { ...p, registrationOpen: !p.registrationOpen });
+                                await updateProgram(p.id, { ...p, section: p.section || 'General', registrationOpen: !p.registrationOpen });
                                 notify(
                                   `${p.name} registration ${!p.registrationOpen ? 'opened' : 'closed'}.`,
                                   'info'
@@ -1639,6 +1708,7 @@ export function AdminDashboard() {
                                   id: p.id,
                                   name: p.name,
                                   category: p.category,
+                                  section: p.section || 'General',
                                   itemType: p.itemType,
                                   stage: p.stage,
                                   scheduleTime: p.scheduleTime,
@@ -1663,7 +1733,8 @@ export function AdminDashboard() {
                             </button>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

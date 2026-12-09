@@ -14,6 +14,19 @@ interface AdminPrintListsProps {
   mode: 'programs' | 'members';
 }
 
+const SECTION_ORDER_RANK = (sec: string): number => {
+  const norm = (sec || 'General').trim().toLowerCase();
+  if (norm === 'junior') return 0;
+  if (norm === 'senior') return 1;
+  if (norm === 'general') return 2;
+  return 3;
+};
+
+const formatSectionCategoryLabel = (sec: string): string => {
+  const clean = (sec || 'General').trim() || 'General';
+  return /category$/i.test(clean) ? clean : `${clean} Category`;
+};
+
 export function AdminPrintLists({ mode }: AdminPrintListsProps) {
   const { settings, programs, teams, candidates } = useFestival();
   const { notify } = useToast();
@@ -29,9 +42,11 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
   const [isExporting, setIsExporting] = useState(false);
 
   // Programs print filters
+  const [progSection, setProgSection] = useState<string>('ALL');
   const [progCategory, setProgCategory] = useState<string>('ALL');
   const [progType, setProgType] = useState<'ALL' | ItemType>('ALL');
-  const [groupProgramsByCategory, setGroupProgramsByCategory] = useState(true);
+  const [separatePagesBySection, setSeparatePagesBySection] = useState(true);
+  const [groupProgramsByCategory, setGroupProgramsByCategory] = useState(false);
   const [includeProgramRules, setIncludeProgramRules] = useState(true);
 
   // Team members print filters
@@ -41,32 +56,79 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
 
   const isCrimson = pdfTheme === 'crimson';
 
-  // Filtered Programs
+  // Ordered sections: Junior -> Senior -> General -> custom sections alphabetically
+  const orderedProgramSections = useMemo(() => {
+    const set = new Set<string>(settings.sections);
+    for (const p of programs) {
+      set.add((p.section || 'General').trim() || 'General');
+    }
+    return Array.from(set).sort((a, b) => {
+      const ra = SECTION_ORDER_RANK(a);
+      const rb = SECTION_ORDER_RANK(b);
+      if (ra !== rb) return ra - rb;
+      return a.localeCompare(b);
+    });
+  }, [settings.sections, programs]);
+
+  // Filtered Programs (strictly ordered Junior -> Senior -> General -> custom, then Discipline, then Name)
   const filteredPrograms = useMemo(() => {
     return programs
       .filter((p) => {
+        const sec = (p.section || 'General').trim() || 'General';
+        if (progSection !== 'ALL' && sec !== progSection) return false;
         if (progCategory !== 'ALL' && p.category !== progCategory) return false;
         if (progType !== 'ALL' && p.itemType !== progType) return false;
         return true;
       })
       .sort((a, b) => {
+        const secA = (a.section || 'General').trim() || 'General';
+        const secB = (b.section || 'General').trim() || 'General';
+        const rankDiff = SECTION_ORDER_RANK(secA) - SECTION_ORDER_RANK(secB);
+        if (rankDiff !== 0) return rankDiff;
+        const secNameDiff = secA.localeCompare(secB);
+        if (secNameDiff !== 0) return secNameDiff;
         const catCmp = a.category.localeCompare(b.category);
-        if (groupProgramsByCategory && catCmp !== 0) return catCmp;
+        if (catCmp !== 0) return catCmp;
         return a.name.localeCompare(b.name);
       });
-  }, [programs, progCategory, progType, groupProgramsByCategory]);
+  }, [programs, progSection, progCategory, progType]);
 
-  const groupedPrograms = useMemo(() => {
-    if (!groupProgramsByCategory) {
-      return [['All Competition Programmes', filteredPrograms] as [string, Program[]]];
-    }
-    const map = new Map<string, Program[]>();
+  // Grouped by Section (Junior -> Senior -> General -> custom), with optional Discipline sub-groups
+  const sectionProgramGroups = useMemo(() => {
+    const secMap = new Map<string, Program[]>();
     for (const p of filteredPrograms) {
-      const list = map.get(p.category) || [];
+      const sec = (p.section || 'General').trim() || 'General';
+      const list = secMap.get(sec) || [];
       list.push(p);
-      map.set(p.category, list);
+      secMap.set(sec, list);
     }
-    return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
+
+    const sortedSections = Array.from(secMap.entries()).sort(([a], [b]) => {
+      const rankDiff = SECTION_ORDER_RANK(a) - SECTION_ORDER_RANK(b);
+      if (rankDiff !== 0) return rankDiff;
+      return a.localeCompare(b);
+    });
+
+    return sortedSections.map(([section, items]) => {
+      let subGroups: [string, Program[]][];
+      if (!groupProgramsByCategory) {
+        subGroups = [['', items]];
+      } else {
+        const catMap = new Map<string, Program[]>();
+        for (const p of items) {
+          const catList = catMap.get(p.category) || [];
+          catList.push(p);
+          catMap.set(p.category, catList);
+        }
+        subGroups = Array.from(catMap.entries()).sort(([a], [b]) => a.localeCompare(b));
+      }
+      return {
+        section,
+        label: formatSectionCategoryLabel(section),
+        items,
+        subGroups,
+      };
+    });
   }, [filteredPrograms, groupProgramsByCategory]);
 
   // Filtered Team Members grouped by Team
@@ -204,7 +266,7 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
     };
   };
 
-  // --- Vector PDF Export: Program_list.pdf (Reference Collegiate Timetable Design) ---
+  // --- Vector PDF Export: Program_list.pdf (Section-Separated: Junior -> Senior -> General on Separate Pages) ---
   const handleDownloadProgramsPdf = async () => {
     if (filteredPrograms.length === 0) {
       notify('No programs match the selected filters.', 'warning');
@@ -230,11 +292,11 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
       const xRight = marginX + contentW;
 
       // Column widths summing to 184 mm
-      const colNoW = 14;
-      const colCodeW = 20;
-      const colNameW = includeProgramRules ? 58 : 78;
-      const colFormatW = 24;
-      const colStageW = includeProgramRules ? 36 : 48;
+      const colNoW = 13;
+      const colCodeW = 19;
+      const colNameW = includeProgramRules ? 55 : 75;
+      const colFormatW = 28;
+      const colStageW = includeProgramRules ? 36 : 49;
       const colRulesW = includeProgramRules
         ? contentW - (colNoW + colCodeW + colNameW + colFormatW + colStageW)
         : 0;
@@ -254,12 +316,12 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
         doc.rect(marginX, startY, contentW, headerH, 'S');
 
         doc.setFont('times', 'bold');
-        doc.setFontSize(9.2);
+        doc.setFontSize(9.0);
         doc.setTextColor(255, 255, 255);
         doc.text('No.', xNo + colNoW / 2, startY + 5.4, { align: 'center' });
         doc.text('Code', xCode + colCodeW / 2, startY + 5.4, { align: 'center' });
         doc.text('Programme Name', xName + colNameW / 2, startY + 5.4, { align: 'center' });
-        doc.text('Format', xFormat + colFormatW / 2, startY + 5.4, { align: 'center' });
+        doc.text('Format / Area', xFormat + colFormatW / 2, startY + 5.4, { align: 'center' });
         doc.text('Stage & Timing', xStage + colStageW / 2, startY + 5.4, { align: 'center' });
         if (includeProgramRules) {
           doc.text('Quota / Status', xRules + colRulesW / 2, startY + 5.4, { align: 'center' });
@@ -268,113 +330,164 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
       };
 
       const deriveProgCode = (prog: Program, seqNum: number) => {
-        const letters = (prog.category || 'PR')
-          .replace(/[^a-zA-Z]/g, '')
-          .toUpperCase()
-          .slice(0, 2)
-          .padEnd(2, 'P');
-        return `${letters}${String(seqNum).padStart(2, '0')}`;
+        const secPrefix = ((prog.section || 'General').replace(/[^a-zA-Z]/g, '').toUpperCase()[0] || 'G');
+        const catPrefix = ((prog.category || 'P').replace(/[^a-zA-Z]/g, '').toUpperCase()[0] || 'P');
+        return `${secPrefix}${catPrefix}${String(seqNum).padStart(2, '0')}`;
       };
 
-      let y = await drawTopMasthead();
-      let runningIndex = 0;
+      let y = 0;
 
-      groupedPrograms.forEach(([groupLabel, items], grpIdx) => {
-        const pillTitle = `${groupLabel} — ${items.length} ${items.length === 1 ? 'Programme' : 'Programmes'}`;
-        if (grpIdx > 0) {
-          y += 8;
-          if (y + 32 > bottomLimitY) {
+      for (let secIdx = 0; secIdx < sectionProgramGroups.length; secIdx += 1) {
+        const secGroup = sectionProgramGroups[secIdx];
+
+        if (separatePagesBySection) {
+          if (secIdx > 0) {
+            doc.addPage();
+          }
+          // Fresh Anek Malayalam masthead at top of every section's dedicated page
+          y = await drawTopMasthead();
+        } else if (secIdx === 0) {
+          y = await drawTopMasthead();
+        } else {
+          y += 9;
+          if (y + 34 > bottomLimitY) {
             doc.addPage();
             y = 16;
           }
         }
 
-        y = drawSectionPill(y, pillTitle);
-        let tableTopY = y;
-        y = drawProgHeader(y);
+        const sectionPillTitle = `${secGroup.label} — ${secGroup.items.length} ${
+          secGroup.items.length === 1 ? 'Programme' : 'Programmes'
+        }`;
 
-        const closeTableFrame = (bottomY: number) => {
-          setSolid(0.55);
-          doc.rect(marginX, tableTopY, contentW, bottomY - tableTopY, 'S');
-        };
+        let sectionSeq = 0;
 
-        items.forEach((prog, idx) => {
-          runningIndex += 1;
-          const progCode = deriveProgCode(prog, runningIndex);
+        secGroup.subGroups.forEach(([subLabel, items], subIdx) => {
+          const pillLabel = subLabel
+            ? `${secGroup.label} · ${subLabel} — ${items.length} ${items.length === 1 ? 'Programme' : 'Programmes'}`
+            : sectionPillTitle;
 
-          doc.setFont('times', 'normal');
-          doc.setFontSize(8.8);
-          const nameLines = doc.splitTextToSize(prog.name.toUpperCase(), colNameW - 4.5) as string[];
-          const stageText = prog.scheduleTime
-            ? `${prog.stage} (${prog.scheduleTime})`
-            : prog.stage || 'Main Stage';
-          const stageLines = doc.splitTextToSize(stageText.toUpperCase(), colStageW - 4.5) as string[];
-          const ruleText =
-            prog.itemType === 'Group'
-              ? `MAX ${prog.maxParticipantsPerTeam}/TEAM · ${prog.groupSize} MEM · ${prog.registrationOpen ? 'OPEN' : 'CLOSED'}`
-              : `MAX ${prog.maxParticipantsPerTeam}/TEAM · ${prog.registrationOpen ? 'OPEN' : 'CLOSED'}`;
-          const ruleLines = includeProgramRules
-            ? (doc.splitTextToSize(ruleText, colRulesW - 4.5) as string[])
-            : [];
-
-          const maxLines = Math.max(nameLines.length, stageLines.length, ruleLines.length, 1);
-          const rowH = Math.max(7.4, maxLines * 4.0 + 3.2);
-
-          if (y + rowH > bottomLimitY) {
-            closeTableFrame(y);
-            doc.addPage();
-            y = drawSectionPill(16, `${groupLabel} (Continued)`);
-            tableTopY = y;
-            y = drawProgHeader(y);
+          if (subIdx > 0) {
+            y += 7;
+            if (y + 30 > bottomLimitY) {
+              doc.addPage();
+              y = 16;
+            }
           }
 
-          if (idx > 0) {
+          y = drawSectionPill(y, pillLabel);
+          let tableTopY = y;
+          y = drawProgHeader(y);
+
+          const closeTableFrame = (bottomY: number) => {
+            setSolid(0.55);
+            doc.rect(marginX, tableTopY, contentW, bottomY - tableTopY, 'S');
+          };
+
+          items.forEach((prog, idx) => {
+            sectionSeq += 1;
+            const progCode = deriveProgCode(prog, sectionSeq);
+
+            doc.setFont('times', 'normal');
+            doc.setFontSize(8.8);
+            const nameLines = doc.splitTextToSize(prog.name.toUpperCase(), colNameW - 4.5) as string[];
+            const formatLines = [
+              prog.itemType.toUpperCase(),
+              ...((doc.splitTextToSize(prog.category.toUpperCase(), colFormatW - 3.5) as string[]) || []),
+            ];
+            const stageText = prog.scheduleTime
+              ? `${prog.stage} (${prog.scheduleTime})`
+              : prog.stage || 'Main Stage';
+            const stageLines = doc.splitTextToSize(stageText.toUpperCase(), colStageW - 4.5) as string[];
+            const ruleText =
+              prog.itemType === 'Group'
+                ? `MAX ${prog.maxParticipantsPerTeam}/TEAM · ${prog.groupSize} MEM · ${prog.registrationOpen ? 'OPEN' : 'CLOSED'}`
+                : `MAX ${prog.maxParticipantsPerTeam}/TEAM · ${prog.registrationOpen ? 'OPEN' : 'CLOSED'}`;
+            const ruleLines = includeProgramRules
+              ? (doc.splitTextToSize(ruleText, colRulesW - 4.5) as string[])
+              : [];
+
+            const maxLines = Math.max(nameLines.length, formatLines.length, stageLines.length, ruleLines.length, 1);
+            const rowH = Math.max(8.2, maxLines * 3.8 + 3.2);
+
+            if (y + rowH > bottomLimitY) {
+              closeTableFrame(y);
+              doc.addPage();
+              const contLabel = subLabel
+                ? `${secGroup.label} · ${subLabel} (Continued)`
+                : `${secGroup.label} (Continued)`;
+              y = drawSectionPill(16, contLabel);
+              tableTopY = y;
+              y = drawProgHeader(y);
+            }
+
+            if (idx > 0) {
+              setDashed();
+              doc.line(marginX, y, xRight, y);
+            }
+
             setDashed();
-            doc.line(marginX, y, xRight, y);
-          }
+            doc.line(xCode, y, xCode, y + rowH);
+            doc.line(xName, y, xName, y + rowH);
+            doc.line(xFormat, y, xFormat, y + rowH);
+            doc.line(xStage, y, xStage, y + rowH);
+            if (includeProgramRules) {
+              doc.line(xRules, y, xRules, y + rowH);
+            }
+            doc.setLineDashPattern([], 0);
 
-          setDashed();
-          doc.line(xCode, y, xCode, y + rowH);
-          doc.line(xName, y, xName, y + rowH);
-          doc.line(xFormat, y, xFormat, y + rowH);
-          doc.line(xStage, y, xStage, y + rowH);
-          if (includeProgramRules) {
-            doc.line(xRules, y, xRules, y + rowH);
-          }
-          doc.setLineDashPattern([], 0);
+            doc.setFont('times', 'normal');
+            doc.setFontSize(8.8);
+            doc.setTextColor(...textRGB);
+            const vMid = y + rowH / 2 + 1.1;
 
-          doc.setFont('times', 'normal');
-          doc.setFontSize(8.8);
-          doc.setTextColor(...textRGB);
-          const vMid = y + rowH / 2 + 1.1;
+            doc.text(String(sectionSeq).padStart(2, '0'), xNo + colNoW / 2, vMid, { align: 'center' });
+            doc.text(progCode, xCode + colCodeW / 2, vMid, { align: 'center' });
 
-          doc.text(String(runningIndex).padStart(2, '0'), xNo + colNoW / 2, vMid, { align: 'center' });
-          doc.text(progCode, xCode + colCodeW / 2, vMid, { align: 'center' });
+            const nameStartY = y + (rowH - nameLines.length * 3.9) / 2 + 2.9;
+            nameLines.forEach((ln, i) => doc.text(ln, xName + 2.2, nameStartY + i * 3.9));
 
-          const nameStartY = y + (rowH - nameLines.length * 4.0) / 2 + 3.0;
-          nameLines.forEach((ln, i) => doc.text(ln, xName + 2.2, nameStartY + i * 4.0));
+            // Format + Discipline stacked cleanly in Format / Area column
+            const fmtStartY = y + (rowH - formatLines.length * 3.5) / 2 + 2.7;
+            formatLines.forEach((ln, i) => {
+              doc.setFont('times', i === 0 ? 'bold' : 'normal');
+              doc.setFontSize(i === 0 ? 8.1 : 7.4);
+              if (i === 0) {
+                doc.setTextColor(...textRGB);
+              } else {
+                doc.setTextColor(85, 85, 85);
+              }
+              doc.text(ln, xFormat + colFormatW / 2, fmtStartY + i * 3.5, { align: 'center' });
+            });
 
-          doc.text(prog.itemType.toUpperCase(), xFormat + colFormatW / 2, vMid, { align: 'center' });
+            doc.setFont('times', 'normal');
+            doc.setFontSize(8.6);
+            doc.setTextColor(...textRGB);
+            const stageStartY = y + (rowH - stageLines.length * 3.9) / 2 + 2.9;
+            stageLines.forEach((ln, i) => doc.text(ln, xStage + 2.2, stageStartY + i * 3.9));
 
-          const stageStartY = y + (rowH - stageLines.length * 4.0) / 2 + 3.0;
-          stageLines.forEach((ln, i) => doc.text(ln, xStage + 2.2, stageStartY + i * 4.0));
+            if (includeProgramRules) {
+              doc.setFontSize(8.0);
+              const ruleStartY = y + (rowH - ruleLines.length * 3.7) / 2 + 2.8;
+              ruleLines.forEach((ln, i) => doc.text(ln, xRules + 2.2, ruleStartY + i * 3.7));
+            }
 
-          if (includeProgramRules) {
-            doc.setFontSize(8.2);
-            const ruleStartY = y + (rowH - ruleLines.length * 3.8) / 2 + 2.9;
-            ruleLines.forEach((ln, i) => doc.text(ln, xRules + 2.2, ruleStartY + i * 3.8));
-          }
+            y += rowH;
+          });
 
-          y += rowH;
+          closeTableFrame(y);
         });
-
-        closeTableFrame(y);
-      });
+      }
 
       drawSignaturesIfEnabled(y, ['PROGRAMME CONVENER', 'FESTIVAL DIRECTOR', 'PRINCIPAL / CHAIR']);
 
       doc.save('Program_list.pdf');
-      notify('Downloaded Program_list.pdf!', 'success');
+      notify(
+        separatePagesBySection
+          ? 'Downloaded Program_list.pdf (Junior, Senior & General on separate pages)!'
+          : 'Downloaded Program_list.pdf!',
+        'success'
+      );
     } catch (err) {
       notify(err instanceof Error ? err.message : 'PDF export failed.', 'error');
     } finally {
@@ -582,7 +695,7 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               {isPrograms
-                ? 'Anek Malayalam masthead — exports as Program_list.pdf in Crimson Classic or Black & White.'
+                ? 'Category-separated A4 Portrait PDF: Junior Category, Senior Category, and General Category — each on its own separate page.'
                 : 'Displays No., Chest No., and Candidate Name with 2 teams side-by-side vertically half-by-half per A4 page.'}
             </p>
           </div>
@@ -652,52 +765,81 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
 
         {/* Mode-specific Filters */}
         {isPrograms ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Category Filter</label>
-              <select
-                value={progCategory}
-                onChange={(e) => setProgCategory(e.target.value)}
-                className={`w-full ${INPUT_CLS}`}
-              >
-                <option value="ALL">All Categories ({programs.length})</option>
-                {settings.categories.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Section / Category Filter</label>
+                <select
+                  value={progSection}
+                  onChange={(e) => setProgSection(e.target.value)}
+                  className={`w-full ${INPUT_CLS}`}
+                >
+                  <option value="ALL">All Categories (Junior → Senior → General)</option>
+                  {orderedProgramSections.map((sec) => (
+                    <option key={sec} value={sec}>
+                      {formatSectionCategoryLabel(sec)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Discipline Filter</label>
+                <select
+                  value={progCategory}
+                  onChange={(e) => setProgCategory(e.target.value)}
+                  className={`w-full ${INPUT_CLS}`}
+                >
+                  <option value="ALL">All Disciplines ({programs.length})</option>
+                  {settings.categories.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Format Filter</label>
+                <select
+                  value={progType}
+                  onChange={(e) => setProgType(e.target.value as 'ALL' | ItemType)}
+                  className={`w-full ${INPUT_CLS}`}
+                >
+                  <option value="ALL">All Formats</option>
+                  <option value="Individual">Individual Only</option>
+                  <option value="Group">Group Only</option>
+                </select>
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Format Filter</label>
-              <select
-                value={progType}
-                onChange={(e) => setProgType(e.target.value as 'ALL' | ItemType)}
-                className={`w-full ${INPUT_CLS}`}
-              >
-                <option value="ALL">All Formats</option>
-                <option value="Individual">Individual Only</option>
-                <option value="Group">Group Only</option>
-              </select>
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={separatePagesBySection}
+                  onChange={(e) => setSeparatePagesBySection(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-slate-900"
+                />
+                <span>Separate A4 Page per Category (Junior / Senior / General)</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={groupProgramsByCategory}
+                  onChange={(e) => setGroupProgramsByCategory(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-slate-900"
+                />
+                <span>Sub-group by Discipline</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeProgramRules}
+                  onChange={(e) => setIncludeProgramRules(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-slate-900"
+                />
+                <span>Show Quota &amp; Status</span>
+              </label>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs text-slate-700 py-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={groupProgramsByCategory}
-                onChange={(e) => setGroupProgramsByCategory(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 accent-slate-900"
-              />
-              <span>Group by Category</span>
-            </label>
-            <label className="inline-flex items-center gap-2 text-xs text-slate-700 py-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeProgramRules}
-                onChange={(e) => setIncludeProgramRules(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 accent-slate-900"
-              />
-              <span>Show Quota &amp; Status</span>
-            </label>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
@@ -779,226 +921,381 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
         </div>
       </div>
 
-      {/* LIVE A4 PORTRAIT PREVIEW & PRINT SHEET */}
-      <div className="flex justify-center">
-        <article
-          aria-label={isPrograms ? 'A4 Portrait Programme List' : 'A4 Portrait Candidates List (2 Teams Per Page)'}
-          className={`print-only-sheet ${isCrimson ? 'print-preserve-color ' : ''}w-full max-w-[794px] bg-white shadow-xl border border-slate-300 px-5 py-8 sm:px-8 sm:py-10 print:shadow-none print:border-0 print:px-3 print:py-4 font-serif`}
-        >
-          {itemCount === 0 ? (
-            <div className="border border-dashed border-slate-400 py-14 text-center">
-              <FileText className="mx-auto h-7 w-7 text-slate-500" />
-              <p className="mt-2 text-sm font-bold uppercase tracking-wider text-slate-700">
-                No Records Match Active Filters
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-8">
-              {/* Centered Anek Malayalam Masthead (Shown ONCE at Top of Page) */}
-              <header className="text-center space-y-1">
-                <h1 className={`font-anek-malayalam text-4xl sm:text-5xl font-extrabold uppercase tracking-wide leading-tight ${accentText}`}>
-                  {festHeading.trim() || settings.festName}
-                </h1>
-                {(festMotto.trim() || settings.tagline) && (
-                  <h2 className={`font-anek-malayalam text-xs sm:text-sm font-semibold uppercase tracking-widest leading-snug max-w-2xl mx-auto ${accentText}`}>
-                    {festMotto.trim() || settings.tagline}
-                  </h2>
-                )}
-                {docLabel.trim() && (
-                  <p className={`font-anek-malayalam text-lg sm:text-xl font-bold uppercase tracking-wide leading-snug pt-1 ${accentText}`}>
-                    {docLabel.trim()}
-                  </p>
-                )}
-              </header>
+      {/* LIVE A4 PORTRAIT PREVIEW & PRINT SHEET(S) */}
+      {isPrograms && separatePagesBySection && itemCount > 0 ? (
+        <div className="flex flex-col items-center gap-8 print:block print:gap-0">
+          {sectionProgramGroups.map((secGroup, secIdx) => {
+            let seq = 0;
+            const isLastSheet = secIdx === sectionProgramGroups.length - 1;
+            return (
+              <article
+                key={secGroup.section}
+                aria-label={`A4 Portrait Programme List — ${secGroup.label}`}
+                className={`print-only-sheet ${isCrimson ? 'print-preserve-color ' : ''}${
+                  secIdx > 0 ? 'print-page-break ' : ''
+                }relative w-full max-w-[794px] bg-white shadow-xl border border-slate-300 px-5 py-8 sm:px-8 sm:py-10 print:shadow-none print:border-0 print:px-3 print:py-4 font-serif`}
+              >
+                <span className="no-print absolute top-3 right-4 font-sans text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Page {secIdx + 1} of {sectionProgramGroups.length} · {secGroup.label}
+                </span>
 
-              {/* BODY: PROGRAMS LIST OR 2-TEAMS-PER-PAGE CANDIDATES ROSTER */}
-              {isPrograms ? (
-                <div className="space-y-8">
-                  {(() => {
-                    let seq = 0;
-                    return groupedPrograms.map(([catLabel, items]) => (
-                      <section key={catLabel} className="space-y-4">
-                        <div className="flex justify-center">
-                          <span
-                            className={`inline-block rounded-full border ${accentBorder} px-7 py-1 text-sm sm:text-base font-medium ${accentText}`}
-                          >
-                            {catLabel} — {items.length} {items.length === 1 ? 'Programme' : 'Programmes'}
-                          </span>
-                        </div>
+                <div className="space-y-7">
+                  {/* Centered Anek Malayalam Masthead on each Category Page */}
+                  <header className="text-center space-y-1">
+                    <h1 className={`font-anek-malayalam text-4xl sm:text-5xl font-extrabold uppercase tracking-wide leading-tight ${accentText}`}>
+                      {festHeading.trim() || settings.festName}
+                    </h1>
+                    {(festMotto.trim() || settings.tagline) && (
+                      <h2 className={`font-anek-malayalam text-xs sm:text-sm font-semibold uppercase tracking-widest leading-snug max-w-2xl mx-auto ${accentText}`}>
+                        {festMotto.trim() || settings.tagline}
+                      </h2>
+                    )}
+                    {docLabel.trim() && (
+                      <p className={`font-anek-malayalam text-lg sm:text-xl font-bold uppercase tracking-wide leading-snug pt-1 ${accentText}`}>
+                        {docLabel.trim()}
+                      </p>
+                    )}
+                  </header>
 
-                        <div className="overflow-x-auto">
-                          <table
-                            className={`w-full border-collapse border-2 ${accentBorder} text-xs sm:text-[13px] text-neutral-900`}
-                          >
-                            <thead>
-                              <tr className={`${headerBg} text-white font-bold`}>
-                                <th className="py-2.5 px-2 text-center w-[8%]">No.</th>
-                                <th className="py-2.5 px-2 text-center w-[11%]">Code</th>
-                                <th className="py-2.5 px-3 text-center">Programme Name</th>
-                                <th className="py-2.5 px-2 text-center w-[14%]">Format</th>
-                                <th className="py-2.5 px-3 text-center w-[22%]">Stage &amp; Timing</th>
-                                {includeProgramRules && (
-                                  <th className="py-2.5 px-2.5 text-center w-[18%]">Quota / Status</th>
-                                )}
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {items.map((prog, idx) => {
-                                seq += 1;
-                                const letters = (prog.category || 'PR')
-                                  .replace(/[^a-zA-Z]/g, '')
-                                  .toUpperCase()
-                                  .slice(0, 2)
-                                  .padEnd(2, 'P');
-                                const progCode = `${letters}${String(seq).padStart(2, '0')}`;
-                                const isLast = idx === items.length - 1;
-                                const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
-
-                                return (
-                                  <tr key={prog.id} className="print-break-inside-avoid bg-white">
-                                    <td
-                                      className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                    >
-                                      {String(seq).padStart(2, '0')}
-                                    </td>
-                                    <td
-                                      className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                    >
-                                      {progCode}
-                                    </td>
-                                    <td
-                                      className={`py-2 px-3 text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                    >
-                                      {prog.name}
-                                    </td>
-                                    <td
-                                      className={`py-2 px-2 text-center align-middle uppercase whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                    >
-                                      {prog.itemType}
-                                    </td>
-                                    <td
-                                      className={`py-2 px-3 text-left align-middle uppercase ${
-                                        includeProgramRules ? `border-r border-dashed ${dashedBorder} ` : ''
-                                      }${rowBorderB}`}
-                                    >
-                                      <div>{prog.stage || 'MAIN STAGE'}</div>
-                                      {prog.scheduleTime && (
-                                        <div className="text-[11px] text-neutral-600">{prog.scheduleTime}</div>
-                                      )}
-                                    </td>
-                                    {includeProgramRules && (
-                                      <td className={`py-2 px-2.5 text-left align-middle uppercase text-[11px] ${rowBorderB}`}>
-                                        <div>
-                                          Max {prog.maxParticipantsPerTeam}/team
-                                          {prog.itemType === 'Group' ? ` · ${prog.groupSize} mem.` : ''}
-                                        </div>
-                                        <div className="font-semibold">
-                                          {prog.registrationOpen ? 'OPEN' : 'CLOSED'}
-                                        </div>
-                                      </td>
-                                    )}
-                                  </tr>
-                                );
-                              })}
-                            </tbody>
-                          </table>
-                        </div>
-                      </section>
-                    ));
-                  })()}
-                </div>
-              ) : (
-                <div className="space-y-8">
-                  {teamPairs.map((pair, pairIdx) => (
-                    <div
-                      key={`pair-${pairIdx}`}
-                      className={`grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-5 items-start relative ${
-                        pairIdx > 0 ? 'print-page-break pt-4 border-t border-dashed border-slate-300 print:border-t-0 print:pt-0' : ''
-                      }`}
-                    >
-                      {pair.map(({ team, members }) => (
-                        <section key={team.id} className="space-y-3 min-w-0">
-                          {/* Centered Rounded Capsule Team Pill */}
+                  <div className="space-y-6">
+                    {secGroup.subGroups.map(([subLabel, items]) => {
+                      const pillTitle = subLabel
+                        ? `${secGroup.label} · ${subLabel} — ${items.length} ${items.length === 1 ? 'Programme' : 'Programmes'}`
+                        : `${secGroup.label} — ${items.length} ${items.length === 1 ? 'Programme' : 'Programmes'}`;
+                      return (
+                        <section key={`${secGroup.section}-${subLabel || 'all'}`} className="space-y-4">
                           <div className="flex justify-center">
                             <span
-                              className={`inline-block rounded-full border ${accentBorder} px-5 py-0.5 text-xs sm:text-sm font-medium text-center ${accentText}`}
+                              className={`inline-block rounded-full border ${accentBorder} px-7 py-1 text-sm sm:text-base font-medium ${accentText}`}
                             >
-                              {team.name} ({team.code})
+                              {pillTitle}
                             </span>
                           </div>
 
-                          {/* Exact 3-Column Table: No. | Chest No. | Candidate Name */}
                           <div className="overflow-x-auto">
                             <table
-                              className={`w-full border-collapse border-2 ${accentBorder} text-[11.5px] sm:text-xs text-neutral-900`}
+                              className={`w-full border-collapse border-2 ${accentBorder} text-xs sm:text-[13px] text-neutral-900`}
                             >
                               <thead>
                                 <tr className={`${headerBg} text-white font-bold`}>
-                                  <th className="py-2 px-1.5 text-center w-[13%]">No.</th>
-                                  <th className="py-2 px-1.5 text-center w-[25%]">Chest No.</th>
-                                  <th className="py-2 px-2 text-center">Candidate Name</th>
+                                  <th className="py-2.5 px-2 text-center w-[7%]">No.</th>
+                                  <th className="py-2.5 px-2 text-center w-[10%]">Code</th>
+                                  <th className="py-2.5 px-3 text-center">Programme Name</th>
+                                  <th className="py-2.5 px-2 text-center w-[16%]">Format / Area</th>
+                                  <th className="py-2.5 px-3 text-center w-[21%]">Stage &amp; Timing</th>
+                                  {includeProgramRules && (
+                                    <th className="py-2.5 px-2.5 text-center w-[18%]">Quota / Status</th>
+                                  )}
                                 </tr>
                               </thead>
                               <tbody>
-                                {members.length === 0 ? (
-                                  <tr>
-                                    <td colSpan={3} className="px-2 py-4 text-center italic text-neutral-600">
-                                      No members registered.
-                                    </td>
-                                  </tr>
-                                ) : (
-                                  members.map((cand, idx) => {
-                                    const isLast = idx === members.length - 1;
-                                    const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
-                                    return (
-                                      <tr key={cand.id} className="print-break-inside-avoid bg-white">
-                                        <td
-                                          className={`py-1.5 px-1.5 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                        >
-                                          {String(idx + 1).padStart(2, '0')}
+                                {items.map((prog, idx) => {
+                                  seq += 1;
+                                  const secPrefix = ((prog.section || 'General').replace(/[^a-zA-Z]/g, '').toUpperCase()[0] || 'G');
+                                  const catPrefix = ((prog.category || 'P').replace(/[^a-zA-Z]/g, '').toUpperCase()[0] || 'P');
+                                  const progCode = `${secPrefix}${catPrefix}${String(seq).padStart(2, '0')}`;
+                                  const isLast = idx === items.length - 1;
+                                  const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
+
+                                  return (
+                                    <tr key={prog.id} className="print-break-inside-avoid bg-white">
+                                      <td
+                                        className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
+                                      >
+                                        {String(seq).padStart(2, '0')}
+                                      </td>
+                                      <td
+                                        className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
+                                      >
+                                        {progCode}
+                                      </td>
+                                      <td
+                                        className={`py-2 px-3 text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
+                                      >
+                                        {prog.name}
+                                      </td>
+                                      <td
+                                        className={`py-2 px-2 text-center align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
+                                      >
+                                        <div className="font-semibold text-[11.5px]">{prog.itemType}</div>
+                                        <div className="text-[10.5px] text-neutral-600">{prog.category}</div>
+                                      </td>
+                                      <td
+                                        className={`py-2 px-3 text-left align-middle uppercase ${
+                                          includeProgramRules ? `border-r border-dashed ${dashedBorder} ` : ''
+                                        }${rowBorderB}`}
+                                      >
+                                        <div>{prog.stage || 'MAIN STAGE'}</div>
+                                        {prog.scheduleTime && (
+                                          <div className="text-[11px] text-neutral-600">{prog.scheduleTime}</div>
+                                        )}
+                                      </td>
+                                      {includeProgramRules && (
+                                        <td className={`py-2 px-2.5 text-left align-middle uppercase text-[11px] ${rowBorderB}`}>
+                                          <div>
+                                            Max {prog.maxParticipantsPerTeam}/team
+                                            {prog.itemType === 'Group' ? ` · ${prog.groupSize} mem.` : ''}
+                                          </div>
+                                          <div className="font-semibold">
+                                            {prog.registrationOpen ? 'OPEN' : 'CLOSED'}
+                                          </div>
                                         </td>
-                                        <td
-                                          className={`py-1.5 px-1.5 text-center align-middle whitespace-nowrap uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                        >
-                                          {cand.chestNumber}
-                                        </td>
-                                        <td
-                                          className={`py-1.5 px-2 text-left align-middle uppercase ${rowBorderB}`}
-                                        >
-                                          {cand.name}
-                                        </td>
-                                      </tr>
-                                    );
-                                  })
-                                )}
+                                      )}
+                                    </tr>
+                                  );
+                                })}
                               </tbody>
                             </table>
                           </div>
                         </section>
+                      );
+                    })}
+                  </div>
+
+                  {/* Optional Signature Block on Final Page */}
+                  {includeSignatures && isLastSheet && (
+                    <div className="print-break-inside-avoid pt-10 grid grid-cols-3 gap-6 text-center">
+                      {['Programme Convener', 'Festival Director', 'Principal / Chair'].map((roleTitle) => (
+                        <div key={roleTitle} className="space-y-1.5">
+                          <div className={`h-6 border-b ${accentBorder}`} />
+                          <p className={`text-[10px] font-bold uppercase tracking-[0.12em] ${accentText}`}>{roleTitle}</p>
+                        </div>
                       ))}
                     </div>
-                  ))}
+                  )}
                 </div>
-              )}
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="flex justify-center">
+          <article
+            aria-label={isPrograms ? 'A4 Portrait Programme List' : 'A4 Portrait Candidates List (2 Teams Per Page)'}
+            className={`print-only-sheet ${isCrimson ? 'print-preserve-color ' : ''}w-full max-w-[794px] bg-white shadow-xl border border-slate-300 px-5 py-8 sm:px-8 sm:py-10 print:shadow-none print:border-0 print:px-3 print:py-4 font-serif`}
+          >
+            {itemCount === 0 ? (
+              <div className="border border-dashed border-slate-400 py-14 text-center">
+                <FileText className="mx-auto h-7 w-7 text-slate-500" />
+                <p className="mt-2 text-sm font-bold uppercase tracking-wider text-slate-700">
+                  No Records Match Active Filters
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-8">
+                {/* Centered Anek Malayalam Masthead (Shown ONCE at Top of Page) */}
+                <header className="text-center space-y-1">
+                  <h1 className={`font-anek-malayalam text-4xl sm:text-5xl font-extrabold uppercase tracking-wide leading-tight ${accentText}`}>
+                    {festHeading.trim() || settings.festName}
+                  </h1>
+                  {(festMotto.trim() || settings.tagline) && (
+                    <h2 className={`font-anek-malayalam text-xs sm:text-sm font-semibold uppercase tracking-widest leading-snug max-w-2xl mx-auto ${accentText}`}>
+                      {festMotto.trim() || settings.tagline}
+                    </h2>
+                  )}
+                  {docLabel.trim() && (
+                    <p className={`font-anek-malayalam text-lg sm:text-xl font-bold uppercase tracking-wide leading-snug pt-1 ${accentText}`}>
+                      {docLabel.trim()}
+                    </p>
+                  )}
+                </header>
 
-              {/* Optional Signature Block */}
-              {includeSignatures && (
-                <div className="print-break-inside-avoid pt-10 grid grid-cols-3 gap-6 text-center">
-                  {(isPrograms
-                    ? ['Programme Convener', 'Festival Director', 'Principal / Chair']
-                    : ['Team Captain / Leader', 'Roster Verifier', 'Festival Director']
-                  ).map((roleTitle) => (
-                    <div key={roleTitle} className="space-y-1.5">
-                      <div className={`h-6 border-b ${accentBorder}`} />
-                      <p className={`text-[10px] font-bold uppercase tracking-[0.12em] ${accentText}`}>{roleTitle}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </article>
-      </div>
+                {/* BODY: CONTINUOUS PROGRAMS LIST OR 2-TEAMS-PER-PAGE CANDIDATES ROSTER */}
+                {isPrograms ? (
+                  <div className="space-y-8">
+                    {sectionProgramGroups.map((secGroup) => {
+                      let seq = 0;
+                      return (
+                        <div key={secGroup.section} className="space-y-6">
+                          {secGroup.subGroups.map(([subLabel, items]) => {
+                            const pillTitle = subLabel
+                              ? `${secGroup.label} · ${subLabel} — ${items.length} ${items.length === 1 ? 'Programme' : 'Programmes'}`
+                              : `${secGroup.label} — ${items.length} ${items.length === 1 ? 'Programme' : 'Programmes'}`;
+                            return (
+                              <section key={`${secGroup.section}-${subLabel || 'all'}`} className="space-y-4">
+                                <div className="flex justify-center">
+                                  <span
+                                    className={`inline-block rounded-full border ${accentBorder} px-7 py-1 text-sm sm:text-base font-medium ${accentText}`}
+                                  >
+                                    {pillTitle}
+                                  </span>
+                                </div>
+
+                                <div className="overflow-x-auto">
+                                  <table
+                                    className={`w-full border-collapse border-2 ${accentBorder} text-xs sm:text-[13px] text-neutral-900`}
+                                  >
+                                    <thead>
+                                      <tr className={`${headerBg} text-white font-bold`}>
+                                        <th className="py-2.5 px-2 text-center w-[7%]">No.</th>
+                                        <th className="py-2.5 px-2 text-center w-[10%]">Code</th>
+                                        <th className="py-2.5 px-3 text-center">Programme Name</th>
+                                        <th className="py-2.5 px-2 text-center w-[16%]">Format / Area</th>
+                                        <th className="py-2.5 px-3 text-center w-[21%]">Stage &amp; Timing</th>
+                                        {includeProgramRules && (
+                                          <th className="py-2.5 px-2.5 text-center w-[18%]">Quota / Status</th>
+                                        )}
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {items.map((prog, idx) => {
+                                        seq += 1;
+                                        const secPrefix = ((prog.section || 'General').replace(/[^a-zA-Z]/g, '').toUpperCase()[0] || 'G');
+                                        const catPrefix = ((prog.category || 'P').replace(/[^a-zA-Z]/g, '').toUpperCase()[0] || 'P');
+                                        const progCode = `${secPrefix}${catPrefix}${String(seq).padStart(2, '0')}`;
+                                        const isLast = idx === items.length - 1;
+                                        const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
+
+                                        return (
+                                          <tr key={prog.id} className="print-break-inside-avoid bg-white">
+                                            <td
+                                              className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
+                                            >
+                                              {String(seq).padStart(2, '0')}
+                                            </td>
+                                            <td
+                                              className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
+                                            >
+                                              {progCode}
+                                            </td>
+                                            <td
+                                              className={`py-2 px-3 text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
+                                            >
+                                              {prog.name}
+                                            </td>
+                                            <td
+                                              className={`py-2 px-2 text-center align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
+                                            >
+                                              <div className="font-semibold text-[11.5px]">{prog.itemType}</div>
+                                              <div className="text-[10.5px] text-neutral-600">{prog.category}</div>
+                                            </td>
+                                            <td
+                                              className={`py-2 px-3 text-left align-middle uppercase ${
+                                                includeProgramRules ? `border-r border-dashed ${dashedBorder} ` : ''
+                                              }${rowBorderB}`}
+                                            >
+                                              <div>{prog.stage || 'MAIN STAGE'}</div>
+                                              {prog.scheduleTime && (
+                                                <div className="text-[11px] text-neutral-600">{prog.scheduleTime}</div>
+                                              )}
+                                            </td>
+                                            {includeProgramRules && (
+                                              <td className={`py-2 px-2.5 text-left align-middle uppercase text-[11px] ${rowBorderB}`}>
+                                                <div>
+                                                  Max {prog.maxParticipantsPerTeam}/team
+                                                  {prog.itemType === 'Group' ? ` · ${prog.groupSize} mem.` : ''}
+                                                </div>
+                                                <div className="font-semibold">
+                                                  {prog.registrationOpen ? 'OPEN' : 'CLOSED'}
+                                                </div>
+                                              </td>
+                                            )}
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </section>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-8">
+                    {teamPairs.map((pair, pairIdx) => (
+                      <div
+                        key={`pair-${pairIdx}`}
+                        className={`grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-5 items-start relative ${
+                          pairIdx > 0 ? 'print-page-break pt-4 border-t border-dashed border-slate-300 print:border-t-0 print:pt-0' : ''
+                        }`}
+                      >
+                        {pair.map(({ team, members }) => (
+                          <section key={team.id} className="space-y-3 min-w-0">
+                            {/* Centered Rounded Capsule Team Pill */}
+                            <div className="flex justify-center">
+                              <span
+                                className={`inline-block rounded-full border ${accentBorder} px-5 py-0.5 text-xs sm:text-sm font-medium text-center ${accentText}`}
+                              >
+                                {team.name} ({team.code})
+                              </span>
+                            </div>
+
+                            {/* Exact 3-Column Table: No. | Chest No. | Candidate Name */}
+                            <div className="overflow-x-auto">
+                              <table
+                                className={`w-full border-collapse border-2 ${accentBorder} text-[11.5px] sm:text-xs text-neutral-900`}
+                              >
+                                <thead>
+                                  <tr className={`${headerBg} text-white font-bold`}>
+                                    <th className="py-2 px-1.5 text-center w-[13%]">No.</th>
+                                    <th className="py-2 px-1.5 text-center w-[25%]">Chest No.</th>
+                                    <th className="py-2 px-2 text-center">Candidate Name</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {members.length === 0 ? (
+                                    <tr>
+                                      <td colSpan={3} className="px-2 py-4 text-center italic text-neutral-600">
+                                        No members registered.
+                                      </td>
+                                    </tr>
+                                  ) : (
+                                    members.map((cand, idx) => {
+                                      const isLast = idx === members.length - 1;
+                                      const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
+                                      return (
+                                        <tr key={cand.id} className="print-break-inside-avoid bg-white">
+                                          <td
+                                            className={`py-1.5 px-1.5 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
+                                          >
+                                            {String(idx + 1).padStart(2, '0')}
+                                          </td>
+                                          <td
+                                            className={`py-1.5 px-1.5 text-center align-middle whitespace-nowrap uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
+                                          >
+                                            {cand.chestNumber}
+                                          </td>
+                                          <td
+                                            className={`py-1.5 px-2 text-left align-middle uppercase ${rowBorderB}`}
+                                          >
+                                            {cand.name}
+                                          </td>
+                                        </tr>
+                                      );
+                                    })
+                                  )}
+                                </tbody>
+                              </table>
+                            </div>
+                          </section>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Optional Signature Block */}
+                {includeSignatures && (
+                  <div className="print-break-inside-avoid pt-10 grid grid-cols-3 gap-6 text-center">
+                    {(isPrograms
+                      ? ['Programme Convener', 'Festival Director', 'Principal / Chair']
+                      : ['Team Captain / Leader', 'Roster Verifier', 'Festival Director']
+                    ).map((roleTitle) => (
+                      <div key={roleTitle} className="space-y-1.5">
+                        <div className={`h-6 border-b ${accentBorder}`} />
+                        <p className={`text-[10px] font-bold uppercase tracking-[0.12em] ${accentText}`}>{roleTitle}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </article>
+        </div>
+      )}
     </div>
   );
 }

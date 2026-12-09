@@ -14,13 +14,37 @@ export function AdminResultsEngine() {
   const { programs, registrations, results, teams, settings, publishProgramResult, deleteProgramResult } = useFestival();
   const { notify } = useToast();
 
+  const [sectionFilter, setSectionFilter] = useState<string>('All');
   const [selectedProgramId, setSelectedProgramId] = useState<string>(programs[0]?.id || '');
   const [drafts, setDrafts] = useState<Record<string, DraftScore>>({});
   const [saving, setSaving] = useState(false);
 
+  const visiblePrograms = useMemo(() => {
+    const rank = (sec: string) => {
+      const n = sec.trim().toLowerCase();
+      if (n === 'junior') return 0;
+      if (n === 'senior') return 1;
+      if (n === 'general') return 2;
+      return 3;
+    };
+    return programs
+      .filter((p) => sectionFilter === 'All' || (p.section || 'General') === sectionFilter)
+      .slice()
+      .sort((a, b) => {
+        const ra = rank(a.section || 'General');
+        const rb = rank(b.section || 'General');
+        if (ra !== rb) return ra - rb;
+        return a.name.localeCompare(b.name);
+      });
+  }, [programs, sectionFilter]);
+
   const selectedProgram = useMemo(
-    () => programs.find((p) => p.id === selectedProgramId) || programs[0] || null,
-    [programs, selectedProgramId]
+    () =>
+      visiblePrograms.find((p) => p.id === selectedProgramId) ||
+      visiblePrograms[0] ||
+      programs[0] ||
+      null,
+    [visiblePrograms, programs, selectedProgramId]
   );
 
   const programRegistrations = useMemo(() => {
@@ -144,28 +168,58 @@ export function AdminResultsEngine() {
       {/* Program Selector & Active Formula Header */}
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs space-y-4">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div className="flex-1 max-w-xl">
-            <label htmlFor="result-program-select" className="block text-xs font-medium text-slate-600 mb-1.5">
-              Select Program to Adjudicate
-            </label>
-            <select
-              id="result-program-select"
-              value={selectedProgram.id}
-              onChange={(e) => setSelectedProgramId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none"
-            >
-              {programs.map((p) => {
-                const isDeclared = results.some((r) => r.programId === p.id);
-                return (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {p.category} ({p.itemType}) {isDeclared ? '— Published' : '— Pending'}
+          <div className="flex-1 max-w-2xl grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label htmlFor="result-section-filter" className="block text-xs font-medium text-slate-600 mb-1.5">
+                Section Filter
+              </label>
+              <select
+                id="result-section-filter"
+                value={sectionFilter}
+                onChange={(e) => {
+                  const nextSec = e.target.value;
+                  setSectionFilter(nextSec);
+                  const firstMatch = programs.find(
+                    (p) => nextSec === 'All' || (p.section || 'General') === nextSec
+                  );
+                  if (firstMatch) setSelectedProgramId(firstMatch.id);
+                }}
+                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none"
+              >
+                <option value="All">All Sections</option>
+                {settings.sections.map((sec) => (
+                  <option key={sec} value={sec}>
+                    {sec} Section
                   </option>
-                );
-              })}
-            </select>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="result-program-select" className="block text-xs font-medium text-slate-600 mb-1.5">
+                Select Program to Adjudicate
+              </label>
+              <select
+                id="result-program-select"
+                value={selectedProgram.id}
+                onChange={(e) => setSelectedProgramId(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none"
+              >
+                {visiblePrograms.map((p) => {
+                  const isDeclared = results.some((r) => r.programId === p.id);
+                  return (
+                    <option key={p.id} value={p.id}>
+                      [{(p.section || 'General')}] {p.name} · {p.category} ({p.itemType}) {isDeclared ? '— Published' : '— Pending'}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-800">
+              {selectedProgram.section || 'General'} Section
+            </span>
             <span className={isInd ? 'text-cyan-700 font-semibold' : 'text-amber-700 font-semibold'}>
               Detected: {selectedProgram.itemType} Item
             </span>

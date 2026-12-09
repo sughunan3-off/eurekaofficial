@@ -114,26 +114,56 @@ export function TeamLeaderDashboard() {
   }, [results, teamId]);
 
   // --- Registration Form State ---
+  const [programSectionFilter, setProgramSectionFilter] = useState<string>('All');
   const [selectedProgramId, setSelectedProgramId] = useState<string>('');
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>([]);
   const [editingRegId, setEditingRegId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [rosterFilterApply, setRosterFilterApply] = useState('');
 
-  // Fix: Keep selectedProgramId always synced when programs load asynchronously or change
+  const orderedSections = useMemo(() => {
+    const rank = (s: string) => {
+      const low = s.toLowerCase();
+      if (low === 'junior') return 0;
+      if (low === 'senior') return 1;
+      if (low === 'general') return 2;
+      return 3;
+    };
+    return [...settings.sections].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  }, [settings.sections]);
+
+  const filteredApplyPrograms = useMemo(() => {
+    const rank = (s?: string) => {
+      const low = (s || 'General').toLowerCase();
+      if (low === 'junior') return 0;
+      if (low === 'senior') return 1;
+      if (low === 'general') return 2;
+      return 3;
+    };
+    return programs
+      .filter((p) => {
+        if (programSectionFilter !== 'All' && (p.section || 'General') !== programSectionFilter) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => rank(a.section) - rank(b.section) || a.name.localeCompare(b.name));
+  }, [programs, programSectionFilter]);
+
+  // Fix: Keep selectedProgramId always synced when programs load asynchronously or section filter changes
   useEffect(() => {
-    if (programs.length === 0) {
+    if (filteredApplyPrograms.length === 0) {
       setSelectedProgramId('');
       return;
     }
-    const exists = programs.some((p) => p.id === selectedProgramId);
+    const exists = filteredApplyPrograms.some((p) => p.id === selectedProgramId);
     if (!exists) {
-      const firstOpen = programs.find((p) => p.registrationOpen) || programs[0];
+      const firstOpen = filteredApplyPrograms.find((p) => p.registrationOpen) || filteredApplyPrograms[0];
       setSelectedProgramId(firstOpen.id);
       setSelectedCandidateIds([]);
       setEditingRegId(null);
     }
-  }, [programs, selectedProgramId]);
+  }, [filteredApplyPrograms, selectedProgramId]);
 
   // Fix: Clear edit mode cleanly if the edited registration is deleted externally
   useEffect(() => {
@@ -212,16 +242,26 @@ export function TeamLeaderDashboard() {
       slotsUsedForProgram >= selectedProgram.maxParticipantsPerTeam
   );
 
+  const requiredProgramSection = (selectedProgram?.section || 'General').trim();
+  const isSectionRestrictedProgram = requiredProgramSection.toLowerCase() !== 'general';
+
   const visibleApplyCandidates = useMemo(() => {
     const q = rosterFilterApply.trim().toLowerCase();
-    if (!q) return myCandidates;
-    return myCandidates.filter(
-      (c) =>
+    return myCandidates.filter((c) => {
+      if (
+        isSectionRestrictedProgram &&
+        c.section.trim().toLowerCase() !== requiredProgramSection.toLowerCase()
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         c.name.toLowerCase().includes(q) ||
         c.chestNumber.toLowerCase().includes(q) ||
         c.section.toLowerCase().includes(q)
-    );
-  }, [myCandidates, rosterFilterApply]);
+      );
+    });
+  }, [myCandidates, rosterFilterApply, isSectionRestrictedProgram, requiredProgramSection]);
 
   const startEditingRegistration = (regId: string) => {
     const reg = myRegistrations.find((r) => r.id === regId);
@@ -558,6 +598,36 @@ export function TeamLeaderDashboard() {
             </p>
           ) : (
             <form onSubmit={handleSubmitRegistration} className="space-y-6">
+              {/* Section Filter Bar: Junior / Senior / General */}
+              {!editingRegId && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {['All', ...orderedSections].map((sec) => {
+                    const active = programSectionFilter === sec;
+                    const count =
+                      sec === 'All'
+                        ? programs.length
+                        : programs.filter((p) => (p.section || 'General') === sec).length;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => {
+                          setProgramSectionFilter(sec);
+                          setSelectedCandidateIds([]);
+                        }}
+                        className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-cyan-700 text-white shadow-xs'
+                            : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        {sec === 'All' ? 'All Sections' : `${sec} Section`} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
                 <div className="lg:col-span-7">
                   <label htmlFor="leader-prog-select" className="block text-xs font-medium text-slate-700 mb-1.5">
@@ -573,16 +643,19 @@ export function TeamLeaderDashboard() {
                     }}
                     className={`w-full ${INPUT_CLS} py-2.5 disabled:opacity-60`}
                   >
-                    {programs.map((p) => (
+                    {filteredApplyPrograms.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.name} · {p.category} ({p.itemType}) {p.registrationOpen ? '' : '— CLOSED'}
+                        [{(p.section || 'General')}] {p.name} · {p.category} ({p.itemType}) {p.registrationOpen ? '' : '— CLOSED'}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 {selectedProgram && (
-                  <div className="lg:col-span-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono-num text-slate-600 pb-2">
+                  <div className="lg:col-span-5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono-num text-slate-600 pb-2">
+                    <span className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-sans font-semibold text-indigo-800">
+                      {selectedProgram.section || 'General'} Section
+                    </span>
                     <span className={selectedProgram.itemType === 'Individual' ? 'text-cyan-700 font-semibold' : 'text-amber-700 font-semibold'}>
                       {selectedProgram.itemType}
                       {selectedProgram.itemType === 'Group' ? ` (max ${selectedProgram.groupSize} members)` : ' (1 candidate)'}
@@ -653,8 +726,20 @@ export function TeamLeaderDashboard() {
                     <div className="rounded-lg border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
                       No candidates are currently assigned to {myTeam.name}. Ask the Festival Administrator to add or import your team roster.
                     </div>
+                  ) : visibleApplyCandidates.length === 0 ? (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-6 text-center text-sm text-amber-900">
+                      {isSectionRestrictedProgram
+                        ? `No ${requiredProgramSection} section candidates in ${myTeam.name} match your filter for "${selectedProgram.name}".`
+                        : 'No candidates match your search filter.'}
+                    </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <>
+                      {isSectionRestrictedProgram && (
+                        <p className="text-xs text-slate-500">
+                          Showing <strong className="text-slate-800">{requiredProgramSection}</strong> section candidates only (required for this program).
+                        </p>
+                      )}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                       {visibleApplyCandidates.map((cand) => {
                         const counts = getCandidateRegistrationCounts(
                           cand.id,
@@ -749,7 +834,8 @@ export function TeamLeaderDashboard() {
                           </button>
                         );
                       })}
-                    </div>
+                      </div>
+                    </>
                   )}
                 </div>
               )}
