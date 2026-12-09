@@ -58,7 +58,8 @@ function PortalShell() {
         </div>
         <h1 className="font-display text-2xl font-bold text-slate-900">Protected Portal Route</h1>
         <p className="text-sm text-slate-600">
-          Sign in with {requiredRole === 'admin' ? 'an Administrator' : 'a Team Leader'} account to access this console.
+          Sign in with your authorized Firebase (Google) account for{' '}
+          {requiredRole === 'admin' ? 'Festival Administrator' : 'Team Leader'} access.
         </p>
         <button
           type="button"
@@ -159,9 +160,13 @@ function PortalShell() {
           ))}
         {activePage === 'gallery' && <GallerySection />}
         {activePage === 'admin' &&
-          (session?.role === 'admin' ? <AdminDashboard /> : renderProtectedGate('admin'))}
+          (session?.mode === 'firebase' && session.role === 'admin' ? (
+            <AdminDashboard />
+          ) : (
+            renderProtectedGate('admin')
+          ))}
         {activePage === 'team-leader' &&
-          (session?.role === 'team_leader' ? (
+          (session?.mode === 'firebase' && session.role === 'team_leader' ? (
             <TeamLeaderDashboard />
           ) : (
             renderProtectedGate('team_leader')

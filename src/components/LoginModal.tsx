@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Lock, Mail, X } from 'lucide-react';
+import { AlertCircle, LogOut, ShieldCheck, Users, X } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
 import { useToast } from '../context/ToastContext';
 import type { PageView } from '../types/festival';
@@ -11,37 +11,81 @@ interface LoginModalProps {
   onAuthenticated: (targetPage: PageView) => void;
 }
 
+function GoogleMark() {
+  return (
+    <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+      />
+    </svg>
+  );
+}
+
 export function LoginModal({ open, onClose, onAuthenticated }: LoginModalProps) {
-  const { loginWithCredentials } = useFestival();
+  const { session, loginWithGoogle, logout } = useFestival();
   const { notify } = useToast();
 
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [unassignedEmail, setUnassignedEmail] = useState('');
 
-  const routeForRole = (role: string): PageView => {
-    if (role === 'admin') return 'admin';
-    if (role === 'team_leader') return 'team-leader';
-    return 'dashboard';
-  };
-
-  const handleCredentialLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleFirebaseSignIn = async () => {
     setErrorMsg('');
+    setUnassignedEmail('');
     setSubmitting(true);
     try {
-      const sess = await loginWithCredentials(identifier, password);
-      notify(`Welcome back, ${sess.displayName}.`, 'success');
-      onClose();
-      onAuthenticated(routeForRole(sess.role));
+      const sess = await loginWithGoogle();
+      if (sess.role === 'admin') {
+        notify(`Signed in as Admin (${sess.email}). Live Cloud Firestore connected.`, 'success');
+        onClose();
+        onAuthenticated('admin');
+        return;
+      }
+      if (sess.role === 'team_leader') {
+        notify(`Signed in as Team Leader (${sess.teamName || sess.email}).`, 'success');
+        onClose();
+        onAuthenticated('team-leader');
+        return;
+      }
+      setUnassignedEmail(sess.email);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to sign in.';
-      setErrorMsg(msg);
+      const msg = err instanceof Error ? err.message : 'Unable to sign in with Firebase.';
+      if (msg.includes('popup-closed-by-user')) {
+        setErrorMsg('Sign-in window was closed before completing authentication.');
+      } else {
+        setErrorMsg(msg);
+      }
     } finally {
       setSubmitting(false);
     }
   };
+
+  const handleSwitchAccount = async () => {
+    setErrorMsg('');
+    setUnassignedEmail('');
+    setSubmitting(true);
+    try {
+      await logout();
+      await handleFirebaseSignIn();
+    } catch {
+      setSubmitting(false);
+    }
+  };
+
+  const activeUnassigned = unassignedEmail || (session?.mode === 'firebase' && session.role === 'viewer' ? session.email : '');
 
   return (
     <AnimatePresence>
@@ -66,7 +110,7 @@ export function LoginModal({ open, onClose, onAuthenticated }: LoginModalProps) 
               <div>
                 <h2 className="font-display text-2xl font-bold text-slate-900">Portal Sign In</h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Role-based access for Festival Administrators and Team Leaders.
+                  One-step Firebase sign-in for Festival Administrators and Team Leaders.
                 </p>
               </div>
               <button
@@ -79,58 +123,80 @@ export function LoginModal({ open, onClose, onAuthenticated }: LoginModalProps) 
               </button>
             </div>
 
-            <div className="mt-6">
-              <form onSubmit={handleCredentialLogin} className="space-y-4">
-                <div>
-                  <label htmlFor="login-email" className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Email or Username
-                  </label>
-                  <div className="relative">
-                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                    <input
-                      id="login-email"
-                      type="text"
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="admin@kalakkam.edu"
-                      required
-                      className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none"
-                    />
+            <div className="mt-6 space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-800">
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>Festival Admins</span>
                   </div>
-                </div>
-
-                <div>
-                  <label htmlFor="login-password" className="block text-xs font-medium text-slate-700 mb-1.5">
-                    Password
-                  </label>
-                  <div className="relative">
-                    <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                    <input
-                      id="login-password"
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter password"
-                      required
-                      className="w-full rounded-lg border border-slate-300 bg-slate-50 py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {errorMsg && (
-                  <p className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
-                    {errorMsg}
+                  <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
+                    Opens the Admin Console and Live Cloud Firestore together in a single sign-in.
                   </p>
-                )}
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-cyan-800">
+                    <Users className="h-4 w-4 shrink-0" />
+                    <span>Team Leaders</span>
+                  </div>
+                  <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
+                    Requires your Firebase (Google) account assigned to your house by the Admin.
+                  </p>
+                </div>
+              </div>
 
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full rounded-lg bg-cyan-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800 transition-colors disabled:opacity-60 cursor-pointer"
-                >
-                  {submitting ? 'Authenticating...' : 'Sign In to Dashboard'}
-                </button>
-              </form>
+              {activeUnassigned && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-2.5">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="h-4.5 w-4.5 text-amber-700 shrink-0 mt-0.5" />
+                    <div className="text-xs text-amber-950 space-y-1">
+                      <p className="font-semibold">
+                        Account not yet assigned a portal role
+                      </p>
+                      <p className="text-amber-900/90 leading-relaxed">
+                        You signed in with <span className="font-mono font-semibold">{activeUnassigned}</span>. Ask the Festival Admin to add this exact email under <span className="font-semibold">Admin → Users &amp; Leaders</span>, or switch to your authorized Google account.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pl-7">
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={handleSwitchAccount}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 transition-colors cursor-pointer disabled:opacity-60"
+                    >
+                      Switch Google Account
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await logout();
+                        setUnassignedEmail('');
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100/60 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" />
+                      Sign Out
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {errorMsg && (
+                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+                  {errorMsg}
+                </p>
+              )}
+
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleFirebaseSignIn}
+                className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 shadow-xs hover:border-cyan-500 hover:bg-slate-50 transition-all disabled:opacity-60 cursor-pointer"
+              >
+                <GoogleMark />
+                <span>{submitting ? 'Connecting Firebase Account...' : 'Sign in with Firebase (Google Account)'}</span>
+              </button>
             </div>
           </motion.div>
         </motion.div>

@@ -101,7 +101,6 @@ export function AdminDashboard() {
     cloudSynced,
     hasLocalEdits,
     isSeeding,
-    loginWithGoogle,
     seedCloudDatabase,
     uploadMediaFile,
     settings,
@@ -720,7 +719,7 @@ export function AdminDashboard() {
               {session?.displayName || 'Administrator'}
             </h1>
             <p className="text-xs text-slate-500 mt-0.5 truncate">
-              {session?.mode === 'firebase' ? 'Live Cloud Firestore' : 'Interactive Demo Session'}
+              {session?.email || 'Live Cloud Firestore'}
             </p>
           </div>
 
@@ -759,40 +758,6 @@ export function AdminDashboard() {
 
         {/* Main Admin Workspace */}
         <main className="flex-1 min-w-0 w-full space-y-6">
-          {/* Local Browser Mode Warning + One-Click Cloud Firestore Connect (Admin-only) */}
-          {session?.mode === 'demo' && (
-            <div className="no-print rounded-xl border border-amber-300 bg-amber-50/90 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="font-display text-base font-bold text-amber-950">
-                  {hasLocalEdits
-                    ? 'Saved Locally on This Browser (Not Yet Synced to Cloud)'
-                    : 'Local Browser Session — Connect Cloud Firestore to Save Globally'}
-                </h2>
-                <p className="text-xs text-amber-900/90 mt-0.5">
-                  You signed in with local credentials, so edits are saved in this browser only. Connect your Admin Google account to save directly to Cloud Firestore for all visitors and devices.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    const nextSess = await loginWithGoogle();
-                    if (nextSess.role === 'admin') {
-                      notify('Connected to Live Cloud Firestore! Click "Publish Local Edits to Cloud" if you have unsynced changes.', 'success');
-                    } else {
-                      notify('Signed in, but this Google account is not authorized as Admin.', 'warning');
-                    }
-                  } catch (err) {
-                    notify(err instanceof Error ? err.message : 'Unable to connect Google Admin account.', 'error');
-                  }
-                }}
-                className="inline-flex items-center gap-2 rounded-lg bg-amber-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-amber-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <CloudUpload className="h-4 w-4" />
-                <span>Connect Cloud Firestore</span>
-              </button>
-            </div>
-          )}
 
           {/* Cloud Seed / Publish Local Edits Action Banner */}
           {session?.mode === 'firebase' && (!cloudSynced || hasLocalEdits) && (
@@ -1041,15 +1006,20 @@ export function AdminDashboard() {
               <div>
                 <h2 className="font-display text-2xl font-bold text-slate-900">User &amp; Team Leader Accounts</h2>
                 <p className="text-sm text-slate-500 mt-1">
-                  Provision Administrator and Team Leader accounts and bind leaders to specific competing teams.
+                  Authorize Administrator and Team Leader Firebase (Google) accounts and bind each Team Leader to their competing team.
                 </p>
               </div>
 
               <form onSubmit={handleSaveAccount} className={`${CARD_CLS} p-6 space-y-4`}>
-                <h3 className="font-display text-base font-semibold text-slate-900">
-                  {accForm.id ? 'Edit User Account' : 'Create User / Team Leader Account'}
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <h3 className="font-display text-base font-semibold text-slate-900">
+                    {accForm.id ? 'Edit Firebase User Account' : 'Authorize Firebase Admin / Team Leader Account'}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Add the user&apos;s exact Google / Firebase email address. When they sign in with Firebase, their role and live cloud permissions activate automatically.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                   <input
                     type="text"
                     required
@@ -1061,7 +1031,7 @@ export function AdminDashboard() {
                   <input
                     type="email"
                     required
-                    placeholder="Email Address"
+                    placeholder="Google / Firebase Email (e.g. leader@gmail.com)"
                     value={accForm.email}
                     onChange={(e) => setAccForm({ ...accForm, email: e.target.value })}
                     className={INPUT_CLS}
@@ -1087,13 +1057,6 @@ export function AdminDashboard() {
                       ))}
                     </select>
                   )}
-                  <input
-                    type="text"
-                    placeholder="Portal Password (for Demo Sign-In)"
-                    value={accForm.demoPassword}
-                    onChange={(e) => setAccForm({ ...accForm, demoPassword: e.target.value })}
-                    className={INPUT_CLS}
-                  />
                 </div>
                 <div className="flex items-center gap-3">
                   <button
@@ -1101,7 +1064,7 @@ export function AdminDashboard() {
                     className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-800 transition-colors cursor-pointer"
                   >
                     <Plus className="h-4 w-4" />
-                    <span>{accForm.id ? 'Update Account' : 'Create Account'}</span>
+                    <span>{accForm.id ? 'Update Account' : 'Authorize Firebase Account'}</span>
                   </button>
                   {accForm.id && (
                     <button
@@ -1122,53 +1085,61 @@ export function AdminDashboard() {
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50/70 text-xs text-slate-500">
                       <th className="py-3 px-5 font-medium">Name</th>
-                      <th className="py-3 px-4 font-medium">Email</th>
+                      <th className="py-3 px-4 font-medium">Firebase Email</th>
                       <th className="py-3 px-4 font-medium">Role</th>
                       <th className="py-3 px-4 font-medium">Assigned Team</th>
                       <th className="py-3 px-5 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/80 text-sm">
-                    {accounts.map((acc) => (
-                      <tr key={acc.id} className="hover:bg-slate-50">
-                        <td className="py-3.5 px-5 font-medium text-slate-900">{acc.displayName}</td>
-                        <td className="py-3.5 px-4 font-mono text-xs text-slate-600">{acc.email}</td>
-                        <td className="py-3.5 px-4 text-xs">
-                          <span className={acc.role === 'admin' ? 'text-amber-700 font-semibold' : 'text-cyan-700 font-semibold'}>
-                            {acc.role === 'admin' ? 'Admin' : 'Team Leader'}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 text-slate-600">{acc.teamName || 'Central Secretariat'}</td>
-                        <td className="py-3.5 px-5 text-right space-x-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setAccForm({
-                                id: acc.id,
-                                email: acc.email,
-                                displayName: acc.displayName,
-                                role: acc.role,
-                                teamId: acc.teamId || teams[0]?.id || '',
-                                demoPassword: acc.demoPassword || '',
-                              })
-                            }
-                            className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
-                          >
-                            <Edit3 className="h-3 w-3" /> Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await deleteManagedAccount(acc.id);
-                              notify(`Removed account ${acc.email}.`, 'info');
-                            }}
-                            className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs text-rose-700 hover:bg-rose-100 cursor-pointer"
-                          >
-                            <Trash2 className="h-3 w-3" /> Delete
-                          </button>
+                    {accounts.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-8 px-5 text-center text-sm text-slate-500">
+                          No additional Firebase Admin or Team Leader accounts authorized yet. Add a Team Leader&apos;s Google email above so they can sign in and manage their team.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      accounts.map((acc) => (
+                        <tr key={acc.id} className="hover:bg-slate-50">
+                          <td className="py-3.5 px-5 font-medium text-slate-900">{acc.displayName}</td>
+                          <td className="py-3.5 px-4 font-mono text-xs text-slate-600">{acc.email}</td>
+                          <td className="py-3.5 px-4 text-xs">
+                            <span className={acc.role === 'admin' ? 'text-amber-700 font-semibold' : 'text-cyan-700 font-semibold'}>
+                              {acc.role === 'admin' ? 'Admin' : 'Team Leader'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 text-slate-600">{acc.teamName || 'Central Secretariat'}</td>
+                          <td className="py-3.5 px-5 text-right space-x-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAccForm({
+                                  id: acc.id,
+                                  email: acc.email,
+                                  displayName: acc.displayName,
+                                  role: acc.role,
+                                  teamId: acc.teamId || teams[0]?.id || '',
+                                  demoPassword: acc.demoPassword || '',
+                                })
+                              }
+                              className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            >
+                              <Edit3 className="h-3 w-3" /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await deleteManagedAccount(acc.id);
+                                notify(`Removed account ${acc.email}.`, 'info');
+                              }}
+                              className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs text-rose-700 hover:bg-rose-100 cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" /> Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>

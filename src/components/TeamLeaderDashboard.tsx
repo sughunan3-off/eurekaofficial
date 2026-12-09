@@ -482,6 +482,7 @@ export function TeamLeaderDashboard() {
           <div>
             <p className="text-xs font-semibold text-cyan-700">
               Team Leader Portal · {myTeam.leaderName || session?.displayName}
+              {session?.email ? ` (${session.email})` : ''}
             </p>
             <div className="mt-1.5 flex items-center gap-3">
               <span

@@ -101,20 +101,6 @@ interface LocalStoreSnapshot {
   schedules: ScheduleEntry[];
 }
 
-function loadSavedDemoSession(): AuthSession | null {
-  try {
-    const raw = sessionStorage.getItem(DEMO_SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as AuthSession;
-    if (parsed && parsed.mode === 'demo' && parsed.email && parsed.role) {
-      return parsed;
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return null;
-}
-
 function loadDemoStore(): LocalStoreSnapshot {
   try {
     const raw = localStorage.getItem(DEMO_STORAGE_KEY);
@@ -419,7 +405,7 @@ const FestivalContext = createContext<FestivalContextValue | null>(null);
 export function FestivalProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [session, setSession] = useState<AuthSession | null>(() => loadSavedDemoSession());
+  const [session, setSession] = useState<AuthSession | null>(null);
   const [isSeeding, setIsSeeding] = useState(false);
 
   // Local / Demo fallback state
@@ -440,7 +426,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
   const [cloudAccounts, setCloudAccounts] = useState<ManagedUserAccount[] | null>(null);
   const [cloudSchedules, setCloudSchedules] = useState<ScheduleEntry[] | null>(null);
 
-  // Persist demo store edits
+  // Persist local store cache
   useEffect(() => {
     try {
       localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(demoStore));
@@ -449,18 +435,14 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     }
   }, [demoStore]);
 
-  // Persist active demo session across page refreshes so edits and admin view remain intact
+  // Clear any legacy local demo session on startup so auth is strictly Firebase-backed
   useEffect(() => {
     try {
-      if (session?.mode === 'demo') {
-        sessionStorage.setItem(DEMO_SESSION_KEY, JSON.stringify(session));
-      } else {
-        sessionStorage.removeItem(DEMO_SESSION_KEY);
-      }
+      sessionStorage.removeItem(DEMO_SESSION_KEY);
     } catch {
       // Ignore storage errors
     }
-  }, [session]);
+  }, []);
 
   // Determine whether live Firestore contains institutional data
   const cloudHasTeams = (cloudTeams?.length || 0) > 0;
@@ -598,7 +580,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
   ]);
 
   const accounts = useMemo(() => {
-    if (isCloudWriteMode && session?.role === 'admin' && cloudAccounts && cloudAccounts.length > 0) {
+    if (isCloudWriteMode && session?.role === 'admin' && cloudAccounts !== null) {
       return cloudAccounts;
     }
     return demoStore.accounts;
@@ -692,7 +674,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Auth observer
+  // Auth observer (strictly Firebase-backed for both Admin and Team Leaders)
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
@@ -700,7 +682,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         const resolved = await resolveFirebaseSession(user);
         setSession(resolved);
       } else {
-        setSession((prev) => (prev?.mode === 'demo' ? prev : null));
+        setSession(null);
       }
       setAuthReady(true);
     });
@@ -930,44 +912,20 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       const cleanEmail = identifier.trim().toLowerCase();
       const cleanPass = password.trim();
       if (!cleanEmail || !cleanPass) {
-        throw new Error('Enter both your email/username and password.');
+        throw new Error('Enter both your Firebase email and password.');
       }
-
-      // Check local/seeded accounts first if Firebase email/pass isn't configured or for instant testing
-      const matchLocal = demoStore.accounts.find(
-        (acc) =>
-          (acc.email.toLowerCase() === cleanEmail || acc.email.split('@')[0].toLowerCase() === cleanEmail) &&
-          (acc.demoPassword ? acc.demoPassword === cleanPass : cleanPass.length >= 6)
-      );
-
-      // Attempt live Firebase Email/Password auth first
       try {
         const cred = await signInWithEmailAndPassword(auth, cleanEmail, cleanPass);
         const resolved = await resolveFirebaseSession(cred.user);
         setSession(resolved);
         return resolved;
       } catch {
-        // Fallback to pre-seeded or Admin-created demo credentials
-        if (matchLocal) {
-          const team = teams.find((t) => t.id === matchLocal.teamId);
-          const demoSession: AuthSession = {
-            uid: matchLocal.role === 'admin' ? 'demo-admin' : `demo-${matchLocal.id}`,
-            email: matchLocal.email,
-            displayName: matchLocal.displayName,
-            role: matchLocal.role,
-            teamId: matchLocal.teamId,
-            teamName: team?.name || matchLocal.teamName,
-            mode: 'demo',
-          };
-          setSession(demoSession);
-          return demoSession;
-        }
         throw new Error(
-          'Invalid email or password. Please check your credentials and try again.'
+          'Firebase account required. Please sign in with your Google (Firebase) account.'
         );
       }
     },
-    [demoStore.accounts, resolveFirebaseSession, teams]
+    [resolveFirebaseSession]
   );
 
   const logout = useCallback(async () => {
@@ -1063,7 +1021,11 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         });
       }
 
+      const validTeamIds = new Set(demoStore.teams.map((t) => t.id));
+      const validProgramIds = new Set(demoStore.programs.map((p) => p.id));
+
       for (const reg of demoStore.registrations) {
+        if (!validTeamIds.has(reg.teamId) || !validProgramIds.has(reg.programId)) continue;
         batch2.set(doc(db, 'registrations', reg.id), {
           programId: reg.programId,
           teamId: reg.teamId,
@@ -1081,6 +1043,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       // Batch 3: Results + Updates + Downloads + Gallery + Team Accounts
       const batch3 = writeBatch(db);
       for (const res of demoStore.results) {
+        if (!validProgramIds.has(res.programId)) continue;
         batch3.set(doc(db, 'results', res.id), {
           isPublic: true,
           programId: res.programId,
@@ -1808,7 +1771,12 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       demoPassword?: string;
     }) => {
       const cleanEmail = input.email.trim().toLowerCase().slice(0, 200);
-      const accountId = input.id || normalizeEmailId(cleanEmail);
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        throw new Error('Enter a valid Google / Firebase email address.');
+      }
+      // Always key teamAccounts docs by normalizeEmailId(email) so Firestore rules match Firebase Auth emails
+      const accountId = normalizeEmailId(cleanEmail);
+      const previousId = input.id && input.id !== accountId ? input.id : null;
       const team = teams.find((t) => t.id === input.teamId);
       const teamId = input.role === 'team_leader' ? input.teamId : '';
       const teamName = input.role === 'team_leader' ? team?.name || '' : 'Central Secretariat';
@@ -1818,7 +1786,32 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         const path = `teamAccounts/${accountId}`;
         try {
           const exists = accounts.some((a) => a.id === accountId);
-          if (exists) {
+          if (previousId) {
+            const batch = writeBatch(db);
+            if (exists) {
+              batch.update(doc(db, 'teamAccounts', accountId), {
+                email: cleanEmail,
+                displayName,
+                role: input.role,
+                teamId,
+                teamName,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              batch.set(doc(db, 'teamAccounts', accountId), {
+                email: cleanEmail,
+                displayName,
+                role: input.role,
+                teamId,
+                teamName,
+                createdByUid: firebaseUser.uid,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+            }
+            batch.delete(doc(db, 'teamAccounts', previousId));
+            await batch.commit();
+          } else if (exists) {
             await updateDoc(doc(db, 'teamAccounts', accountId), {
               email: cleanEmail,
               displayName,
