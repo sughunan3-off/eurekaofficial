@@ -9,6 +9,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  Globe,
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
@@ -507,6 +508,18 @@ export function AdminDashboard() {
       notify('Certificate logo image ready. Save certificate details to apply.', 'info');
     } catch {
       notify('Certificate logo upload failed. You may paste a hosted image URL instead.', 'warning');
+    }
+  };
+
+  const handleSiteIconFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const url = await uploadMediaFile(file, 'branding');
+      setSettingsDraft((prev) => ({ ...prev, siteIconUrl: url }));
+      notify('Website icon ready. Click "Apply Website Title & Icon" or save settings to publish.', 'info');
+    } catch {
+      notify('Website icon upload failed. You may paste a hosted image URL instead.', 'warning');
     }
   };
 
@@ -2642,6 +2655,274 @@ export function AdminDashboard() {
                   </div>
                 </div>
               </div>
+
+              {/* Website Title & Browser Icon (Favicon) */}
+              <div className={`${CARD_CLS} p-6 space-y-4`}>
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <Globe className="h-5 w-5 text-cyan-700 mt-0.5 shrink-0" />
+                    <div>
+                      <h3 className="font-display text-base font-semibold text-slate-900">
+                        Website Title &amp; Browser Icon
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Customize the browser tab title and website favicon icon. Leave blank to inherit the main Fest Title and Festival Logo automatically.
+                      </p>
+                    </div>
+                  </div>
+                  {(settingsDraft.siteTitle || settingsDraft.siteIconUrl) && (
+                    <button
+                      type="button"
+                      onClick={() => setSettingsDraft({ ...settingsDraft, siteTitle: '', siteIconUrl: '' })}
+                      className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer w-fit shrink-0"
+                    >
+                      Reset to Defaults
+                    </button>
+                  )}
+                </div>
+
+                {/* Live Browser Tab Preview */}
+                <div className="rounded-xl border border-slate-200 bg-slate-100/90 p-3">
+                  <div className="inline-flex max-w-full items-center gap-2.5 rounded-t-lg border border-b-0 border-slate-300 bg-white px-3.5 py-2 shadow-2xs">
+                    {settingsDraft.siteIconUrl || settingsDraft.logoUrl ? (
+                      <img
+                        src={settingsDraft.siteIconUrl || settingsDraft.logoUrl}
+                        alt="Website icon preview"
+                        referrerPolicy="no-referrer"
+                        className="h-4 w-4 rounded-xs object-contain shrink-0"
+                      />
+                    ) : (
+                      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className="h-4 w-4 shrink-0">
+                        <path d="M4 5C4 3.895 4.895 3 6 3H14C17.314 3 20 5.686 20 9V11H6C4.895 11 4 10.105 4 9V5Z" fill="#EF4444" />
+                        <rect x="4" y="13" width="10" height="8" rx="1.5" fill="#FACC15" />
+                        <path d="M16 13H26C27.105 13 28 13.895 28 15V19C28 20.105 27.105 21 26 21H16V13Z" fill="#2563EB" />
+                        <path d="M4 23H11V29H8C5.791 29 4 27.209 4 25V23Z" fill="#1D4ED8" />
+                        <path d="M13 23H28V25C28 27.209 26.209 29 24 29H13V23Z" fill="#EF4444" />
+                      </svg>
+                    )}
+                    <span className="truncate text-xs font-medium text-slate-800 max-w-[260px] sm:max-w-[380px]">
+                      {settingsDraft.siteTitle?.trim() || settingsDraft.festName || 'Kalakkam Science & Arts Fest 2026'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 pl-2">×</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Website Tab Title
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={140}
+                      placeholder={settingsDraft.festName || 'Defaults to main Fest Title'}
+                      value={settingsDraft.siteTitle || ''}
+                      onChange={(e) => setSettingsDraft({ ...settingsDraft, siteTitle: e.target.value })}
+                      className={`w-full ${INPUT_CLS}`}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Upload Website Icon (Favicon)
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*,.ico"
+                      onChange={handleSiteIconFileSelect}
+                      className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-600 file:mr-3 file:rounded file:border-0 file:bg-cyan-50 file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-cyan-800"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Or Paste Website Icon URL
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        maxLength={2048}
+                        placeholder="https://example.com/favicon.png"
+                        value={settingsDraft.siteIconUrl || ''}
+                        onChange={(e) => setSettingsDraft({ ...settingsDraft, siteIconUrl: e.target.value })}
+                        className={`flex-1 ${INPUT_CLS}`}
+                      />
+                      {settingsDraft.siteIconUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setSettingsDraft({ ...settingsDraft, siteIconUrl: '' })}
+                          className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const { id: _id, isPublic: _pub, updatedAt: _u, ...payload } = settingsDraft;
+                        await saveSettings({
+                          ...payload,
+                          categories: settings.categories,
+                          sections: settings.sections,
+                        });
+                        notify('Website title and icon updated!', 'success');
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'Unable to save website title and icon.', 'error');
+                      }
+                    }}
+                    className="rounded-lg border border-cyan-300 bg-cyan-50 px-4 py-2 text-xs font-semibold text-cyan-800 hover:bg-cyan-100 transition-colors cursor-pointer"
+                  >
+                    Apply Website Title &amp; Icon
+                  </button>
+                </div>
+              </div>
+
+              {/* Home Page Disciplines & Stages Card Manager */}
+              {(() => {
+                const autoStagesCount =
+                  Array.from(new Set(programs.map((p) => p.stage?.trim()).filter(Boolean))).length || 4;
+                const previewLabel = settingsDraft.homeDisciplinesLabel?.trim() || 'Festival Disciplines';
+                const previewValue = settingsDraft.homeDisciplinesValue?.trim() || String(settings.categories.length);
+                const previewDetail =
+                  settingsDraft.homeDisciplinesDetail?.trim() || `${autoStagesCount} active campus stages`;
+
+                return (
+                  <div className={`${CARD_CLS} p-6 space-y-4`}>
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <Layers className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
+                        <div>
+                          <h3 className="font-display text-base font-semibold text-slate-900">
+                            Home Page Disciplines &amp; Stages Card
+                          </h3>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Manage the label, displayed count, and active stages text shown in the amber highlight box on the Home page. Leave count or stages text blank to calculate automatically.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('categories')}
+                          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Manage Categories ({settings.categories.length})
+                        </button>
+                        {(settingsDraft.homeDisciplinesValue ||
+                          settingsDraft.homeDisciplinesDetail ||
+                          (settingsDraft.homeDisciplinesLabel &&
+                            settingsDraft.homeDisciplinesLabel !== 'Festival Disciplines')) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSettingsDraft({
+                                ...settingsDraft,
+                                homeDisciplinesLabel: 'Festival Disciplines',
+                                homeDisciplinesValue: '',
+                                homeDisciplinesDetail: '',
+                              })
+                            }
+                            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 cursor-pointer"
+                          >
+                            Reset to Auto
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                      {/* Live Home Stat Card Preview */}
+                      <div className="md:col-span-4">
+                        <div className="overflow-hidden rounded-xl border border-amber-200 bg-amber-50 shadow-xs">
+                          <div className="h-1.5 w-full bg-amber-500" />
+                          <div className="px-5 py-4">
+                            <p className="text-xs font-medium text-slate-600">{previewLabel}</p>
+                            <p className="mt-1.5 font-mono-num text-3xl font-bold text-amber-800">
+                              {previewValue}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">{previewDetail}</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Inputs */}
+                      <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                        <div>
+                          <label className="block text-xs font-medium text-slate-600 mb-1">
+                            Card Title
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={80}
+                            placeholder="Festival Disciplines"
+                            value={settingsDraft.homeDisciplinesLabel ?? ''}
+                            onChange={(e) =>
+                              setSettingsDraft({ ...settingsDraft, homeDisciplinesLabel: e.target.value })
+                            }
+                            className={`w-full ${INPUT_CLS}`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-slate-600 mb-1">
+                            Disciplines Count (Blank = Auto: {settings.categories.length})
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={24}
+                            placeholder={`Auto (${settings.categories.length})`}
+                            value={settingsDraft.homeDisciplinesValue || ''}
+                            onChange={(e) =>
+                              setSettingsDraft({ ...settingsDraft, homeDisciplinesValue: e.target.value })
+                            }
+                            className={`w-full ${INPUT_CLS}`}
+                          />
+                        </div>
+                        <div className="sm:col-span-2">
+                          <label className="block text-xs font-medium text-slate-600 mb-1">
+                            Stages Subtitle (Blank = Auto: {autoStagesCount} active campus stages)
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={120}
+                            placeholder={`${autoStagesCount} active campus stages`}
+                            value={settingsDraft.homeDisciplinesDetail || ''}
+                            onChange={(e) =>
+                              setSettingsDraft({ ...settingsDraft, homeDisciplinesDetail: e.target.value })
+                            }
+                            className={`w-full ${INPUT_CLS}`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-1">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const { id: _id, isPublic: _pub, updatedAt: _u, ...payload } = settingsDraft;
+                            await saveSettings({
+                              ...payload,
+                              categories: settings.categories,
+                              sections: settings.sections,
+                            });
+                            notify('Home page Disciplines & Stages card updated!', 'success');
+                          } catch (err) {
+                            notify(err instanceof Error ? err.message : 'Unable to save card settings.', 'error');
+                          }
+                        }}
+                        className="rounded-lg border border-cyan-300 bg-cyan-50 px-4 py-2 text-xs font-semibold text-cyan-800 hover:bg-cyan-100 transition-colors cursor-pointer"
+                      >
+                        Save Card Settings
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Certificate of Merit Fest Details Editor */}
               <div className={`${CARD_CLS} p-6 space-y-4`}>

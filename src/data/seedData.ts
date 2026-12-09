@@ -54,6 +54,11 @@ export const DEFAULT_SETTINGS: FestSettings = {
   certDates: '',
   certSealText: '',
   certSignatureLabel: 'Controller of the Fest',
+  siteTitle: '',
+  siteIconUrl: '',
+  homeDisciplinesLabel: 'Festival Disciplines',
+  homeDisciplinesValue: '',
+  homeDisciplinesDetail: '',
   updatedAt: '2026-12-06T10:00:00.000Z',
 };
 

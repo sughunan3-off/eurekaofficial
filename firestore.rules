@@ -142,6 +142,7 @@ service cloud.firestore {
           'hidePublicDashboard', 'hidePublicResults',
           'certFestName', 'certMotto', 'certLogoUrl', 'certTitle', 'certOrganizer',
           'certVenue', 'certDates', 'certSealText', 'certSignatureLabel',
+          'siteTitle', 'siteIconUrl', 'homeDisciplinesLabel', 'homeDisciplinesValue', 'homeDisciplinesDetail',
           'updatedAt'
         ]) &&
         data.isPublic == true &&
@@ -158,6 +159,11 @@ service cloud.firestore {
         (!('certDates' in data) || isBoundedString(data.certDates, 100)) &&
         (!('certSealText' in data) || isBoundedString(data.certSealText, 60)) &&
         (!('certSignatureLabel' in data) || isBoundedString(data.certSignatureLabel, 100)) &&
+        (!('siteTitle' in data) || isBoundedString(data.siteTitle, 140)) &&
+        (!('siteIconUrl' in data) || isBoundedString(data.siteIconUrl, 2048)) &&
+        (!('homeDisciplinesLabel' in data) || isBoundedString(data.homeDisciplinesLabel, 80)) &&
+        (!('homeDisciplinesValue' in data) || isBoundedString(data.homeDisciplinesValue, 24)) &&
+        (!('homeDisciplinesDetail' in data) || isBoundedString(data.homeDisciplinesDetail, 120)) &&
         isBoundedString(data.tagline, 220) &&
         isNonEmptyString(data.dates, 100) &&
         isNonEmptyString(data.eventStartIso, 40) &&
@@ -433,6 +439,7 @@ service cloud.firestore {
           'hidePublicDashboard', 'hidePublicResults',
           'certFestName', 'certMotto', 'certLogoUrl', 'certTitle', 'certOrganizer',
           'certVenue', 'certDates', 'certSealText', 'certSignatureLabel',
+          'siteTitle', 'siteIconUrl', 'homeDisciplinesLabel', 'homeDisciplinesValue', 'homeDisciplinesDetail',
           'updatedAt'
         ]) &&
         isAdmin();

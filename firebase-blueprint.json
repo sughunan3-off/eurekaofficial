@@ -65,6 +65,11 @@
         "certDates": { "type": "string", "maxLength": 100 },
         "certSealText": { "type": "string", "maxLength": 60 },
         "certSignatureLabel": { "type": "string", "maxLength": 100 },
+        "siteTitle": { "type": "string", "maxLength": 140 },
+        "siteIconUrl": { "type": "string", "maxLength": 2048 },
+        "homeDisciplinesLabel": { "type": "string", "maxLength": 80 },
+        "homeDisciplinesValue": { "type": "string", "maxLength": 24 },
+        "homeDisciplinesDetail": { "type": "string", "maxLength": 120 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [

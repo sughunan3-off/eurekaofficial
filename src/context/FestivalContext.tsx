@@ -823,6 +823,11 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         certDates: (settingsPayload.certDates || '').trim().slice(0, 100),
         certSealText: (settingsPayload.certSealText || '').trim().slice(0, 60),
         certSignatureLabel: (settingsPayload.certSignatureLabel || 'Controller of the Fest').trim().slice(0, 100),
+        siteTitle: (settingsPayload.siteTitle || '').trim().slice(0, 140),
+        siteIconUrl: (settingsPayload.siteIconUrl || '').trim().slice(0, 2048),
+        homeDisciplinesLabel: (settingsPayload.homeDisciplinesLabel || 'Festival Disciplines').trim().slice(0, 80),
+        homeDisciplinesValue: (settingsPayload.homeDisciplinesValue || '').trim().slice(0, 24),
+        homeDisciplinesDetail: (settingsPayload.homeDisciplinesDetail || '').trim().slice(0, 120),
         isPublic: true,
         updatedAt: serverTimestamp(),
       });
@@ -1043,6 +1048,11 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         certDates: (next.certDates || '').trim().slice(0, 100),
         certSealText: (next.certSealText || '').trim().slice(0, 60),
         certSignatureLabel: (next.certSignatureLabel || '').trim().slice(0, 100),
+        siteTitle: (next.siteTitle || '').trim().slice(0, 140),
+        siteIconUrl: (next.siteIconUrl || '').trim().slice(0, 2048),
+        homeDisciplinesLabel: (next.homeDisciplinesLabel || '').trim().slice(0, 80),
+        homeDisciplinesValue: (next.homeDisciplinesValue || '').trim().slice(0, 24),
+        homeDisciplinesDetail: (next.homeDisciplinesDetail || '').trim().slice(0, 120),
       };
 
       const fullSettings: FestSettings = {

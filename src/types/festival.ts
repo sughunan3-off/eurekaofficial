@@ -70,6 +70,11 @@ export interface FestSettings {
   certDates?: string;
   certSealText?: string;
   certSignatureLabel?: string;
+  siteTitle?: string;
+  siteIconUrl?: string;
+  homeDisciplinesLabel?: string;
+  homeDisciplinesValue?: string;
+  homeDisciplinesDetail?: string;
   updatedAt?: string;
 }
 

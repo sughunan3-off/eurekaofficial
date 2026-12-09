@@ -456,9 +456,11 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                 bar: 'bg-rose-600',
               },
               {
-                label: 'Festival Disciplines',
-                value: settings.categories.length,
-                detail: `${stageVenues.length || 4} active campus stages`,
+                label: settings.homeDisciplinesLabel?.trim() || 'Festival Disciplines',
+                value: settings.homeDisciplinesValue?.trim() || settings.categories.length,
+                detail:
+                  settings.homeDisciplinesDetail?.trim() ||
+                  `${stageVenues.length || 4} active campus stages`,
                 bg: 'bg-amber-50 border-amber-200',
                 valColor: 'text-amber-800',
                 bar: 'bg-amber-500',
