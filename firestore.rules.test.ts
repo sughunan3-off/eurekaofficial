@@ -1,0 +1,186 @@
+/**
+ * Security Specification Verification Suite — Dirty Dozen Payloads
+ * Intended for execution with @firebase/rules-unit-testing against Firestore Emulator.
+ */
+export interface AdversarialCase {
+  id: string;
+  name: string;
+  collectionPath: string;
+  operation: 'create' | 'update' | 'get' | 'list' | 'delete';
+  actor: 'unauthenticated' | 'unverified_admin_spoof' | 'team_leader_photon' | 'admin';
+  payload?: Record<string, unknown>;
+  expected: 'PERMISSION_DENIED';
+}
+
+export const DIRTY_DOZEN_CASES: AdversarialCase[] = [
+  {
+    id: 'DD-01',
+    name: 'Privilege Escalation via Self-Admin on /users/{uid}',
+    collectionPath: 'users/leader-uid-1',
+    operation: 'create',
+    actor: 'team_leader_photon',
+    payload: {
+      uid: 'leader-uid-1',
+      email: 'attacker@example.com',
+      displayName: 'Attacker',
+      role: 'admin',
+      teamId: '',
+      teamName: '',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-02',
+    name: 'Unverified Email Spoofing Admin Write',
+    collectionPath: 'teams/team-spoof',
+    operation: 'create',
+    actor: 'unverified_admin_spoof',
+    payload: { isPublic: true, name: 'Spoof', code: 'SPF', motto: 'x', accentColor: '#06b6d4', leaderName: 'X' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-03',
+    name: 'Shadow Field Injection on Team Create',
+    collectionPath: 'teams/team-shadow',
+    operation: 'create',
+    actor: 'admin',
+    payload: {
+      isPublic: true,
+      name: 'Shadow',
+      code: 'SHD',
+      motto: 'Motto',
+      accentColor: '#06b6d4',
+      leaderName: 'Lead',
+      ghostPrivilege: true,
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-04',
+    name: 'Cross-Team Registration Hijack',
+    collectionPath: 'registrations/reg-hijack',
+    operation: 'create',
+    actor: 'team_leader_photon',
+    payload: {
+      programId: 'prog-robotics',
+      teamId: 'team-quasar',
+      itemType: 'Individual',
+      candidateIds: ['cand-1'],
+      candidateNames: ['Aarav'],
+      chestNumbers: ['PH-101'],
+      createdByUid: 'leader-uid-1',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-05',
+    name: 'Closed Program Registration Bypass',
+    collectionPath: 'registrations/reg-closed',
+    operation: 'create',
+    actor: 'team_leader_photon',
+    payload: {
+      programId: 'prog-closed-item',
+      teamId: 'team-photon',
+      itemType: 'Individual',
+      candidateIds: ['cand-1'],
+      candidateNames: ['Aarav'],
+      chestNumbers: ['PH-101'],
+      createdByUid: 'leader-uid-1',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-06',
+    name: 'Orphaned Candidate Creation',
+    collectionPath: 'candidates/cand-orphan',
+    operation: 'create',
+    actor: 'admin',
+    payload: {
+      isPublic: true,
+      name: 'Ghost Student',
+      chestNumber: 'GH-999',
+      teamId: 'nonexistent-team',
+      section: 'Senior',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-07',
+    name: 'Gallery Auto-Approve Spoof by Team Leader',
+    collectionPath: 'gallery/photo-spoof',
+    operation: 'create',
+    actor: 'team_leader_photon',
+    payload: {
+      title: 'Backstage',
+      caption: 'Bypass attempt',
+      imageUrl: 'https://example.com/a.jpg',
+      eventCategory: 'Science',
+      teamId: 'team-photon',
+      teamName: 'Photon Collective',
+      uploaderName: 'Leader',
+      uploaderUid: 'leader-uid-1',
+      status: 'approved',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-08',
+    name: 'PII Blanket Read on Another User Profile',
+    collectionPath: 'users/other-user-uid',
+    operation: 'get',
+    actor: 'team_leader_photon',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-09',
+    name: 'Path Variable ID Poisoning',
+    collectionPath: `teams/${'a'.repeat(160)}`,
+    operation: 'create',
+    actor: 'admin',
+    payload: { isPublic: true, name: 'Long', code: 'LNG', motto: 'M', accentColor: '#fff', leaderName: 'L' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-10',
+    name: 'Value Poisoning on Gallery Update',
+    collectionPath: 'gallery/photo-1',
+    operation: 'update',
+    actor: 'admin',
+    payload: { title: 'x'.repeat(2000) },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-11',
+    name: 'Client Timestamp Forgery on Updates',
+    collectionPath: 'updates/upd-forge',
+    operation: 'create',
+    actor: 'admin',
+    payload: {
+      isPublic: true,
+      title: 'Forged time',
+      content: 'Body',
+      priority: 'Info',
+      authorName: 'Admin',
+      createdByUid: 'admin-uid',
+      createdAt: '2020-01-01T00:00:00Z',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-12',
+    name: 'Unbounded Array Resource Exhaustion on Registration',
+    collectionPath: 'registrations/reg-flood',
+    operation: 'create',
+    actor: 'team_leader_photon',
+    payload: {
+      programId: 'prog-group-1',
+      teamId: 'team-photon',
+      itemType: 'Group',
+      candidateIds: Array.from({ length: 25 }, (_, i) => `cand-${i}`),
+      candidateNames: Array.from({ length: 25 }, (_, i) => `Name ${i}`),
+      chestNumbers: Array.from({ length: 25 }, (_, i) => `PH-${i}`),
+      createdByUid: 'leader-uid-1',
+    },
+    expected: 'PERMISSION_DENIED',
+  },
+];

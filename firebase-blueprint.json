@@ -1,0 +1,315 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator registry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Private RBAC user profile storing role and team assignment. Isolated PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "team_leader", "viewer"] },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "teamId", "teamName", "createdAt", "updatedAt"]
+    },
+    "FestSettings": {
+      "title": "FestSettings",
+      "description": "Global festival configuration, participation limits, and dual scoring table.",
+      "type": "object",
+      "properties": {
+        "isPublic": { "type": "boolean" },
+        "festName": { "type": "string", "maxLength": 140 },
+        "logoUrl": { "type": "string", "maxLength": 2048 },
+        "tagline": { "type": "string", "maxLength": 220 },
+        "dates": { "type": "string", "maxLength": 100 },
+        "eventStartIso": { "type": "string", "maxLength": 40 },
+        "venue": { "type": "string", "maxLength": 160 },
+        "maxIndividualItems": { "type": "number" },
+        "maxGroupItems": { "type": "number" },
+        "individualPos1": { "type": "number" },
+        "individualPos2": { "type": "number" },
+        "individualPos3": { "type": "number" },
+        "individualGradeA": { "type": "number" },
+        "individualGradeB": { "type": "number" },
+        "groupPos1": { "type": "number" },
+        "groupPos2": { "type": "number" },
+        "groupPos3": { "type": "number" },
+        "groupGradeA": { "type": "number" },
+        "groupGradeB": { "type": "number" },
+        "categories": { "type": "array" },
+        "sections": { "type": "array" },
+        "hidePublicDashboard": { "type": "boolean" },
+        "hidePublicResults": { "type": "boolean" },
+        "certFestName": { "type": "string", "maxLength": 140 },
+        "certMotto": { "type": "string", "maxLength": 220 },
+        "certLogoUrl": { "type": "string", "maxLength": 2048 },
+        "certTitle": { "type": "string", "maxLength": 80 },
+        "certOrganizer": { "type": "string", "maxLength": 160 },
+        "certVenue": { "type": "string", "maxLength": 160 },
+        "certDates": { "type": "string", "maxLength": 100 },
+        "certSealText": { "type": "string", "maxLength": 60 },
+        "certSignatureLabel": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "isPublic", "festName", "tagline", "dates", "eventStartIso", "venue",
+        "maxIndividualItems", "maxGroupItems",
+        "individualPos1", "individualPos2", "individualPos3", "individualGradeA", "individualGradeB",
+        "groupPos1", "groupPos2", "groupPos3", "groupGradeA", "groupGradeB",
+        "categories", "sections",
+        "updatedAt"
+      ]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Competing festival house or team.",
+      "type": "object",
+      "properties": {
+        "isPublic": { "type": "boolean" },
+        "name": { "type": "string", "maxLength": 100 },
+        "code": { "type": "string", "maxLength": 20, "pattern": "^[A-Z0-9_\\-]+$" },
+        "motto": { "type": "string", "maxLength": 180 },
+        "accentColor": { "type": "string", "maxLength": 32 },
+        "leaderName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isPublic", "name", "code", "motto", "accentColor", "leaderName", "createdAt", "updatedAt"]
+    },
+    "Candidate": {
+      "title": "Candidate",
+      "description": "Registered student participant assigned to a team with unique chest number.",
+      "type": "object",
+      "properties": {
+        "isPublic": { "type": "boolean" },
+        "name": { "type": "string", "maxLength": 120 },
+        "chestNumber": { "type": "string", "maxLength": 24, "pattern": "^[A-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "section": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isPublic", "name", "chestNumber", "teamId", "section", "createdAt", "updatedAt"]
+    },
+    "Program": {
+      "title": "Program",
+      "description": "Science, Arts, Literary, Stage, or custom competition event.",
+      "type": "object",
+      "properties": {
+        "isPublic": { "type": "boolean" },
+        "name": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "itemType": { "type": "string", "enum": ["Individual", "Group"] },
+        "stage": { "type": "string", "maxLength": 100 },
+        "scheduleTime": { "type": "string", "maxLength": 80 },
+        "maxParticipantsPerTeam": { "type": "number" },
+        "groupSize": { "type": "number" },
+        "registrationOpen": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "isPublic", "name", "category", "itemType", "stage", "scheduleTime",
+        "maxParticipantsPerTeam", "groupSize", "registrationOpen", "createdAt", "updatedAt"
+      ]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Team entry applying one or more candidates to a specific program.",
+      "type": "object",
+      "properties": {
+        "programId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemType": { "type": "string", "enum": ["Individual", "Group"] },
+        "candidateIds": { "type": "array" },
+        "candidateNames": { "type": "array" },
+        "chestNumbers": { "type": "array" },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["programId", "teamId", "itemType", "candidateIds", "candidateNames", "chestNumbers", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "ProgramResult": {
+      "title": "ProgramResult",
+      "description": "Published scoring outcome for a program including podium and grade entries.",
+      "type": "object",
+      "properties": {
+        "isPublic": { "type": "boolean" },
+        "programId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programName": { "type": "string", "maxLength": 140 },
+        "category": { "type": "string", "maxLength": 60 },
+        "itemType": { "type": "string", "enum": ["Individual", "Group"] },
+        "entries": { "type": "array" },
+        "publishedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isPublic", "programId", "programName", "category", "itemType", "entries", "publishedByUid", "createdAt", "updatedAt"]
+    },
+    "FestivalUpdate": {
+      "title": "FestivalUpdate",
+      "description": "Live announcement, stage alert, or schedule notice.",
+      "type": "object",
+      "properties": {
+        "isPublic": { "type": "boolean" },
+        "title": { "type": "string", "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 1200 },
+        "priority": { "type": "string", "enum": ["Urgent", "Schedule", "Info"] },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isPublic", "title", "content", "priority", "authorName", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "DownloadItem": {
+      "title": "DownloadItem",
+      "description": "Categorized downloadable document or PDF brochure.",
+      "type": "object",
+      "properties": {
+        "isPublic": { "type": "boolean" },
+        "title": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Schedule", "Rulebook", "Brochure", "Forms"] },
+        "description": { "type": "string", "maxLength": 400 },
+        "fileName": { "type": "string", "maxLength": 140 },
+        "fileSize": { "type": "string", "maxLength": 32 },
+        "fileUrl": { "type": "string", "maxLength": 2048 },
+        "uploadedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["isPublic", "title", "category", "description", "fileName", "fileSize", "fileUrl", "uploadedByUid", "createdAt"]
+    },
+    "TeamAccount": {
+      "title": "TeamAccount",
+      "description": "Admin-provisioned RBAC account keyed by normalized email identifier. Isolated PII.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "team_leader"] },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 120 },
+        "createdByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "teamId", "teamName", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "GalleryPhoto": {
+      "title": "GalleryPhoto",
+      "description": "Event photo with moderation workflow and uploader credit.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 140 },
+        "caption": { "type": "string", "maxLength": 400 },
+        "imageUrl": { "type": "string", "maxLength": 2048 },
+        "eventCategory": { "type": "string", "maxLength": 60 },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "teamName": { "type": "string", "maxLength": 100 },
+        "uploaderName": { "type": "string", "maxLength": 100 },
+        "uploaderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["approved", "pending", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "caption", "imageUrl", "eventCategory", "teamId", "teamName",
+        "uploaderName", "uploaderUid", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "ScheduleEntry": {
+      "title": "ScheduleEntry",
+      "description": "Chronological festival program or ceremony schedule slot.",
+      "type": "object",
+      "properties": {
+        "isPublic": { "type": "boolean" },
+        "code": { "type": "string", "maxLength": 24 },
+        "programName": { "type": "string", "maxLength": 140 },
+        "date": { "type": "string", "maxLength": 16, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "startTime": { "type": "string", "maxLength": 10, "pattern": "^[0-9]{2}:[0-9]{2}$" },
+        "endTime": { "type": "string", "maxLength": 10 },
+        "stage": { "type": "string", "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "itemType": { "type": "string", "enum": ["Individual", "Group", "Ceremony", "General"] },
+        "notes": { "type": "string", "maxLength": 220 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "isPublic", "programName", "date", "startTime", "endTime", "stage",
+        "category", "itemType", "notes", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator UIDs."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Isolated user profiles storing RBAC role and team assignments."
+    },
+    "/teamAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/TeamAccount" },
+      "description": "Admin-provisioned Team Leader and Admin email role assignments."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/FestSettings" },
+      "description": "Festival configuration and scoring rules."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Festival competing teams."
+    },
+    "/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/Candidate" },
+      "description": "Festival candidates and chest numbers."
+    },
+    "/programs/{programId}": {
+      "schema": { "$ref": "#/entities/Program" },
+      "description": "Individual and Group festival programs."
+    },
+    "/registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Team leader program entries."
+    },
+    "/results/{resultId}": {
+      "schema": { "$ref": "#/entities/ProgramResult" },
+      "description": "Published program results and point breakdowns."
+    },
+    "/updates/{updateId}": {
+      "schema": { "$ref": "#/entities/FestivalUpdate" },
+      "description": "Live announcements and stage alerts."
+    },
+    "/downloads/{downloadId}": {
+      "schema": { "$ref": "#/entities/DownloadItem" },
+      "description": "Official downloadable documents."
+    },
+    "/gallery/{photoId}": {
+      "schema": { "$ref": "#/entities/GalleryPhoto" },
+      "description": "Event photography with moderation status."
+    },
+    "/schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/ScheduleEntry" },
+      "description": "Chronological festival program schedule slots."
+    }
+  }
+}

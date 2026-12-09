@@ -1,0 +1,6 @@
+{
+  "name": "Kalakkam Science & Arts Fest 2026",
+  "description": "Official institutional event management portal, live scoreboard, Individual Champion tracker, results registry, and role-based Admin & Team Leader platform for Kalakkam Science & Arts Fest 2026.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

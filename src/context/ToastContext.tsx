@@ -1,0 +1,98 @@
+import React, { createContext, useCallback, useContext, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
+
+export type ToastVariant = 'success' | 'error' | 'warning' | 'info';
+
+interface ToastItem {
+  id: string;
+  message: string;
+  variant: ToastVariant;
+}
+
+interface ToastContextValue {
+  notify: (message: string, variant?: ToastVariant) => void;
+}
+
+const ToastContext = createContext<ToastContextValue | null>(null);
+
+export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const dismiss = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const notify = useCallback((message: string, variant: ToastVariant = 'info') => {
+    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.slice(-3), { id, message, variant }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4400);
+  }, []);
+
+  return (
+    <ToastContext.Provider value={{ notify }}>
+      {children}
+      <div
+        aria-live="polite"
+        className="no-print fixed bottom-5 right-5 z-[90] flex max-w-md flex-col gap-2.5 pointer-events-none"
+      >
+        {toasts.map((toast) => {
+          const styles =
+            toast.variant === 'success'
+              ? 'border-emerald-200 bg-white/95 text-emerald-950 shadow-emerald-900/5'
+              : toast.variant === 'error'
+              ? 'border-rose-200 bg-white/95 text-rose-950 shadow-rose-900/5'
+              : toast.variant === 'warning'
+              ? 'border-amber-200 bg-white/95 text-amber-950 shadow-amber-900/5'
+              : 'border-cyan-200 bg-white/95 text-slate-900 shadow-slate-900/5';
+
+          const Icon =
+            toast.variant === 'success'
+              ? CheckCircle2
+              : toast.variant === 'error'
+              ? XCircle
+              : toast.variant === 'warning'
+              ? AlertTriangle
+              : Info;
+
+          const iconColor =
+            toast.variant === 'success'
+              ? 'text-emerald-600'
+              : toast.variant === 'error'
+              ? 'text-rose-600'
+              : toast.variant === 'warning'
+              ? 'text-amber-600'
+              : 'text-cyan-700';
+
+          return (
+            <div
+              key={toast.id}
+              role="status"
+              className={`pointer-events-auto flex items-start gap-3 rounded-lg border px-4 py-3 shadow-lg backdrop-blur-md transition-all ${styles}`}
+            >
+              <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
+              <p className="text-sm leading-snug">{toast.message}</p>
+              <button
+                type="button"
+                onClick={() => dismiss(toast.id)}
+                aria-label="Dismiss notification"
+                className="ml-auto shrink-0 rounded p-0.5 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </ToastContext.Provider>
+  );
+}
+
+export function useToast() {
+  const ctx = useContext(ToastContext);
+  if (!ctx) {
+    throw new Error('useToast must be used within a ToastProvider');
+  }
+  return ctx;
+}
