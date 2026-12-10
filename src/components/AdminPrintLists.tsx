@@ -304,21 +304,17 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
       const xRight = marginX + contentW;
 
       // Column widths summing to 184 mm
-      const colNoW = 13;
-      const colCodeW = 19;
-      const colNameW = includeProgramRules ? 55 : 75;
-      const colFormatW = 28;
-      const colStageW = includeProgramRules ? 36 : 49;
-      const colRulesW = includeProgramRules
-        ? contentW - (colNoW + colCodeW + colNameW + colFormatW + colStageW)
-        : 0;
+      const colNoW = 15;
+      const colCodeW = 22;
+      const colFormatW = 34;
+      const colRulesW = includeProgramRules ? 35 : 0;
+      const colNameW = contentW - (colNoW + colCodeW + colFormatW + colRulesW);
 
       const xNo = marginX;
       const xCode = xNo + colNoW;
       const xName = xCode + colCodeW;
       const xFormat = xName + colNameW;
-      const xStage = xFormat + colFormatW;
-      const xRules = xStage + colStageW;
+      const xRules = xFormat + colFormatW;
 
       const drawProgHeader = (startY: number): number => {
         const headerH = 8.2;
@@ -334,7 +330,6 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
         doc.text('Code', xCode + colCodeW / 2, startY + 5.4, { align: 'center' });
         doc.text('Programme Name', xName + colNameW / 2, startY + 5.4, { align: 'center' });
         doc.text('Format / Area', xFormat + colFormatW / 2, startY + 5.4, { align: 'center' });
-        doc.text('Stage & Timing', xStage + colStageW / 2, startY + 5.4, { align: 'center' });
         if (includeProgramRules) {
           doc.text('Quota', xRules + colRulesW / 2, startY + 5.4, { align: 'center' });
         }
@@ -407,16 +402,12 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
               prog.itemType.toUpperCase(),
               ...((doc.splitTextToSize(prog.category.toUpperCase(), colFormatW - 3.5) as string[]) || []),
             ];
-            const stageText = prog.scheduleTime
-              ? `${prog.stage} (${prog.scheduleTime})`
-              : prog.stage || 'Main Stage';
-            const stageLines = doc.splitTextToSize(stageText.toUpperCase(), colStageW - 4.5) as string[];
             const ruleText = formatProgramQuotaText(prog);
             const ruleLines = includeProgramRules
               ? (doc.splitTextToSize(ruleText, colRulesW - 4.5) as string[])
               : [];
 
-            const maxLines = Math.max(nameLines.length, formatLines.length, stageLines.length, ruleLines.length, 1);
+            const maxLines = Math.max(nameLines.length, formatLines.length, ruleLines.length, 1);
             const rowH = Math.max(8.2, maxLines * 3.8 + 3.2);
 
             if (y + rowH > bottomLimitY) {
@@ -439,7 +430,6 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
             doc.line(xCode, y, xCode, y + rowH);
             doc.line(xName, y, xName, y + rowH);
             doc.line(xFormat, y, xFormat, y + rowH);
-            doc.line(xStage, y, xStage, y + rowH);
             if (includeProgramRules) {
               doc.line(xRules, y, xRules, y + rowH);
             }
@@ -469,13 +459,8 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
               doc.text(ln, xFormat + colFormatW / 2, fmtStartY + i * 3.5, { align: 'center' });
             });
 
-            doc.setFont('times', 'normal');
-            doc.setFontSize(8.6);
-            doc.setTextColor(...textRGB);
-            const stageStartY = y + (rowH - stageLines.length * 3.9) / 2 + 2.9;
-            stageLines.forEach((ln, i) => doc.text(ln, xStage + 2.2, stageStartY + i * 3.9));
-
             if (includeProgramRules) {
+              doc.setTextColor(...textRGB);
               if (!isGeneralSection(prog.section)) {
                 doc.setFont('times', 'normal');
                 doc.setFontSize(9.0);
@@ -994,13 +979,12 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                             >
                               <thead>
                                 <tr className={`${headerBg} text-white font-bold`}>
-                                  <th className="py-2.5 px-2 text-center w-[7%]">No.</th>
-                                  <th className="py-2.5 px-2 text-center w-[10%]">Code</th>
+                                  <th className="py-2.5 px-2 text-center w-[8%]">No.</th>
+                                  <th className="py-2.5 px-2 text-center w-[12%]">Code</th>
                                   <th className="py-2.5 px-3 text-center">Programme Name</th>
-                                  <th className="py-2.5 px-2 text-center w-[16%]">Format / Area</th>
-                                  <th className="py-2.5 px-3 text-center w-[21%]">Stage &amp; Timing</th>
+                                  <th className="py-2.5 px-2 text-center w-[20%]">Format / Area</th>
                                   {includeProgramRules && (
-                                    <th className="py-2.5 px-2.5 text-center w-[18%]">Quota</th>
+                                    <th className="py-2.5 px-2.5 text-center w-[20%]">Quota</th>
                                   )}
                                 </tr>
                               </thead>
@@ -1031,20 +1015,12 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                                         {prog.name}
                                       </td>
                                       <td
-                                        className={`py-2 px-2 text-center align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                      >
-                                        <div className="font-semibold text-[11.5px]">{prog.itemType}</div>
-                                        <div className="text-[10.5px] text-neutral-600">{prog.category}</div>
-                                      </td>
-                                      <td
-                                        className={`py-2 px-3 text-left align-middle uppercase ${
+                                        className={`py-2 px-2 text-center align-middle uppercase ${
                                           includeProgramRules ? `border-r border-dashed ${dashedBorder} ` : ''
                                         }${rowBorderB}`}
                                       >
-                                        <div>{prog.stage || 'MAIN STAGE'}</div>
-                                        {prog.scheduleTime && (
-                                          <div className="text-[11px] text-neutral-600">{prog.scheduleTime}</div>
-                                        )}
+                                        <div className="font-semibold text-[11.5px]">{prog.itemType}</div>
+                                        <div className="text-[10.5px] text-neutral-600">{prog.category}</div>
                                       </td>
                                       {includeProgramRules && (
                                         <td
@@ -1143,13 +1119,12 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                                   >
                                     <thead>
                                       <tr className={`${headerBg} text-white font-bold`}>
-                                        <th className="py-2.5 px-2 text-center w-[7%]">No.</th>
-                                        <th className="py-2.5 px-2 text-center w-[10%]">Code</th>
+                                        <th className="py-2.5 px-2 text-center w-[8%]">No.</th>
+                                        <th className="py-2.5 px-2 text-center w-[12%]">Code</th>
                                         <th className="py-2.5 px-3 text-center">Programme Name</th>
-                                        <th className="py-2.5 px-2 text-center w-[16%]">Format / Area</th>
-                                        <th className="py-2.5 px-3 text-center w-[21%]">Stage &amp; Timing</th>
+                                        <th className="py-2.5 px-2 text-center w-[20%]">Format / Area</th>
                                         {includeProgramRules && (
-                                          <th className="py-2.5 px-2.5 text-center w-[18%]">Quota</th>
+                                          <th className="py-2.5 px-2.5 text-center w-[20%]">Quota</th>
                                         )}
                                       </tr>
                                     </thead>
@@ -1180,20 +1155,12 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                                               {prog.name}
                                             </td>
                                             <td
-                                              className={`py-2 px-2 text-center align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                            >
-                                              <div className="font-semibold text-[11.5px]">{prog.itemType}</div>
-                                              <div className="text-[10.5px] text-neutral-600">{prog.category}</div>
-                                            </td>
-                                            <td
-                                              className={`py-2 px-3 text-left align-middle uppercase ${
+                                              className={`py-2 px-2 text-center align-middle uppercase ${
                                                 includeProgramRules ? `border-r border-dashed ${dashedBorder} ` : ''
                                               }${rowBorderB}`}
                                             >
-                                              <div>{prog.stage || 'MAIN STAGE'}</div>
-                                              {prog.scheduleTime && (
-                                                <div className="text-[11px] text-neutral-600">{prog.scheduleTime}</div>
-                                              )}
+                                              <div className="font-semibold text-[11.5px]">{prog.itemType}</div>
+                                              <div className="text-[10.5px] text-neutral-600">{prog.category}</div>
                                             </td>
                                             {includeProgramRules && (
                                               <td
