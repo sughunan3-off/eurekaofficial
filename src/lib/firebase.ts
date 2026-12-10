@@ -9,7 +9,15 @@ import {
   type FirestoreSettings,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import firebaseConfig from '../../firebase-applet-config.json';
+const firebaseConfig = {
+  apiKey: 'AIzaSyAHkGkTmEziw_JhFOHw9h8-qi3b5NMK7jk',
+  authDomain: 'eurekao.firebaseapp.com',
+  projectId: 'eurekao',
+  storageBucket: 'eurekao.firebasestorage.app',
+  messagingSenderId: '1077556566358',
+  appId: '1:1077556566358:web:325bea5dc8251626fbdef7',
+  measurementId: 'G-Z0BQPD0Y27',
+};
 
 const app = initializeApp(firebaseConfig);
 
@@ -20,9 +28,9 @@ function createFirestoreDb(): Firestore {
       useFetchStreams: false,
       ignoreUndefinedProperties: true,
     };
-    return initializeFirestore(app, settings, firebaseConfig.firestoreDatabaseId);
+    return initializeFirestore(app, settings);
   } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    return getFirestore(app);
   }
 }
 
