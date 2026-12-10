@@ -32,8 +32,9 @@ export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'mtshiblurahman@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAIL = 'mohammedpk798@gmail.com';
 export const BOOTSTRAPPED_ADMIN_EMAILS = [
+  'mohammedpk798@gmail.com',
   'mtshiblurahman@gmail.com',
   'haseebabdul3843@gmail.com',
 ];
