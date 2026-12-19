@@ -228,6 +228,8 @@ export function validateRegistrationAttempt(params: {
   registrations: Registration[];
   settings: FestSettings;
   editingRegistrationId?: string;
+  bypassClosed?: boolean;
+  overrideLimits?: boolean;
 }): { ok: true } | { ok: false; reason: string } {
   const {
     program,
@@ -237,9 +239,11 @@ export function validateRegistrationAttempt(params: {
     registrations,
     settings,
     editingRegistrationId,
+    bypassClosed = false,
+    overrideLimits = false,
   } = params;
 
-  if (!program.registrationOpen) {
+  if (!bypassClosed && !program.registrationOpen) {
     return { ok: false, reason: `Registration is currently closed for ${program.name}.` };
   }
 
@@ -251,18 +255,22 @@ export function validateRegistrationAttempt(params: {
     return { ok: false, reason: 'Individual programs accept exactly 1 candidate per entry.' };
   }
 
-  if (program.itemType === 'Group' && selectedCandidateIds.length > program.groupSize) {
+  if (!overrideLimits && program.itemType === 'Group' && selectedCandidateIds.length > program.groupSize) {
     return {
       ok: false,
       reason: `Group size limit exceeded: maximum ${program.groupSize} members per entry for ${program.name}.`,
     };
   }
 
+  if (selectedCandidateIds.length > 12) {
+    return { ok: false, reason: 'A single entry cannot exceed 12 members.' };
+  }
+
   const teamEntriesForProgram = registrations.filter(
     (r) => r.programId === program.id && r.teamId === teamId && r.id !== editingRegistrationId
   );
 
-  if (teamEntriesForProgram.length >= program.maxParticipantsPerTeam) {
+  if (!overrideLimits && teamEntriesForProgram.length >= program.maxParticipantsPerTeam) {
     return {
       ok: false,
       reason: `Team slot limit reached: maximum ${program.maxParticipantsPerTeam} ${
@@ -272,12 +280,12 @@ export function validateRegistrationAttempt(params: {
   }
 
   const requiredSection = (program.section || 'General').trim();
-  const enforceSection = requiredSection.toLowerCase() !== 'general';
+  const enforceSection = !overrideLimits && requiredSection.toLowerCase() !== 'general';
 
   for (const cid of selectedCandidateIds) {
     const candidate = candidates.find((c) => c.id === cid);
     if (!candidate || candidate.teamId !== teamId) {
-      return { ok: false, reason: 'Selected candidate does not belong to your team.' };
+      return { ok: false, reason: 'Selected candidate does not belong to the selected team.' };
     }
 
     if (enforceSection && candidate.section.trim().toLowerCase() !== requiredSection.toLowerCase()) {
@@ -295,18 +303,20 @@ export function validateRegistrationAttempt(params: {
       };
     }
 
-    const counts = getCandidateRegistrationCounts(cid, registrations, editingRegistrationId);
-    if (program.itemType === 'Individual' && counts.individualCount >= settings.maxIndividualItems) {
-      return {
-        ok: false,
-        reason: `Limit reached: ${candidate.name} is already registered in max ${settings.maxIndividualItems} Individual items.`,
-      };
-    }
-    if (program.itemType === 'Group' && counts.groupCount >= settings.maxGroupItems) {
-      return {
-        ok: false,
-        reason: `Limit reached: ${candidate.name} is already registered in max ${settings.maxGroupItems} Group items.`,
-      };
+    if (!overrideLimits) {
+      const counts = getCandidateRegistrationCounts(cid, registrations, editingRegistrationId);
+      if (program.itemType === 'Individual' && counts.individualCount >= settings.maxIndividualItems) {
+        return {
+          ok: false,
+          reason: `Limit reached: ${candidate.name} is already registered in max ${settings.maxIndividualItems} Individual items.`,
+        };
+      }
+      if (program.itemType === 'Group' && counts.groupCount >= settings.maxGroupItems) {
+        return {
+          ok: false,
+          reason: `Limit reached: ${candidate.name} is already registered in max ${settings.maxGroupItems} Group items.`,
+        };
+      }
     }
   }
 

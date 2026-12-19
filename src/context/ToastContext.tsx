@@ -23,11 +23,31 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const notify = useCallback((message: string, variant: ToastVariant = 'info') => {
+    let displayMessage = message;
+    if (message.startsWith('{') && message.includes('"operationType"')) {
+      try {
+        const parsed = JSON.parse(message) as {
+          error?: string;
+          operationType?: string;
+          path?: string | null;
+          authInfo?: { email?: string | null };
+        };
+        if (parsed?.error && parsed?.operationType) {
+          const who = parsed.authInfo?.email ? ` [${parsed.authInfo.email}]` : '';
+          displayMessage = `${parsed.error} (${parsed.operationType} on ${parsed.path || 'unknown'}${who})`;
+        }
+      } catch {
+        // Keep raw message
+      }
+    }
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev.slice(-3), { id, message, variant }]);
-    window.setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4400);
+    setToasts((prev) => [...prev.slice(-3), { id, message: displayMessage, variant }]);
+    window.setTimeout(
+      () => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      },
+      variant === 'error' ? 8500 : 4400
+    );
   }, []);
 
   return (
@@ -72,7 +92,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               className={`pointer-events-auto flex items-start gap-3 rounded-lg border px-4 py-3 shadow-lg backdrop-blur-md transition-all ${styles}`}
             >
               <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
-              <p className="text-sm leading-snug">{toast.message}</p>
+              <p className="text-sm leading-snug break-words min-w-0">{toast.message}</p>
               <button
                 type="button"
                 onClick={() => dismiss(toast.id)}

@@ -41,11 +41,7 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'mohammedpk798@gmail.com';
-export const BOOTSTRAPPED_ADMIN_EMAILS = [
-  'mohammedpk798@gmail.com',
-  'mtshiblurahman@gmail.com',
-  'haseebabdul3843@gmail.com',
-];
+export const BOOTSTRAPPED_ADMIN_EMAILS = ['mohammedpk798@gmail.com'];
 export const FIREBASE_PROJECT_ID = firebaseConfig.projectId;
 
 export enum OperationType {
@@ -81,6 +77,8 @@ export function handleFirestoreError(
 ): never {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
+    operationType,
+    path,
     authInfo: {
       userId: auth.currentUser?.uid,
       email: auth.currentUser?.email,
@@ -93,8 +91,6 @@ export function handleFirestoreError(
           email: provider.email,
         })) || [],
     },
-    operationType,
-    path,
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
   throw new Error(JSON.stringify(errInfo));

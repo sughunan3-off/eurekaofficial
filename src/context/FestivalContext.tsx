@@ -323,8 +323,8 @@ interface FestivalContextValue {
   importEurekaPrograms: (replaceExisting?: boolean) => Promise<number>;
 
   // Registrations (Admin + Team Leader)
-  createRegistration: (input: { programId: string; teamId: string; candidateIds: string[] }) => Promise<{ ok: true } | { ok: false; reason: string }>;
-  updateRegistration: (id: string, candidateIds: string[]) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  createRegistration: (input: { programId: string; teamId: string; candidateIds: string[]; adminOverride?: boolean }) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  updateRegistration: (id: string, candidateIds: string[], options?: { adminOverride?: boolean }) => Promise<{ ok: true } | { ok: false; reason: string }>;
   deleteRegistration: (id: string) => Promise<void>;
 
   // Admin: Results Engine
@@ -944,46 +944,69 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     try {
       // Batch 1: Settings + Teams + Programs
       const batch1 = writeBatch(db);
-      const { id: _sid, updatedAt: _su, ...settingsPayload } = demoStore.settings;
+      const s = demoStore.settings;
+      const cleanSeedTheme = (s.festivalTheme || '').trim().slice(0, 180);
       batch1.set(doc(db, 'settings', 'fest_config'), {
-        ...settingsPayload,
-        logoUrl: (settingsPayload.logoUrl || '').slice(0, 2048),
-        categories:
-          Array.isArray(settingsPayload.categories) && settingsPayload.categories.length > 0
-            ? settingsPayload.categories
-            : DEFAULT_SETTINGS.categories,
-        sections:
-          Array.isArray(settingsPayload.sections) && settingsPayload.sections.length > 0
-            ? settingsPayload.sections
-            : DEFAULT_SETTINGS.sections,
-        hidePublicDashboard: Boolean(settingsPayload.hidePublicDashboard),
-        hidePublicResults: Boolean(settingsPayload.hidePublicResults),
-        certFestName: (settingsPayload.certFestName || '').trim().slice(0, 140),
-        certMotto: (settingsPayload.certMotto || '').trim().slice(0, 220),
-        certLogoUrl: (settingsPayload.certLogoUrl || '').trim().slice(0, 2048),
-        certTitle: (settingsPayload.certTitle || 'CERTIFICATE OF MERIT').trim().slice(0, 80),
-        certOrganizer: (settingsPayload.certOrganizer || '').trim().slice(0, 160),
-        certVenue: (settingsPayload.certVenue || '').trim().slice(0, 160),
-        certDates: (settingsPayload.certDates || '').trim().slice(0, 100),
-        certSealText: (settingsPayload.certSealText || '').trim().slice(0, 60),
-        certSignatureLabel: (settingsPayload.certSignatureLabel || 'Controller of the Fest').trim().slice(0, 100),
-        siteTitle: (settingsPayload.siteTitle || '').trim().slice(0, 140),
-        siteIconUrl: (settingsPayload.siteIconUrl || '').trim().slice(0, 2048),
-        homeDisciplinesLabel: (settingsPayload.homeDisciplinesLabel || 'Festival Disciplines').trim().slice(0, 80),
-        homeDisciplinesValue: (settingsPayload.homeDisciplinesValue || '').trim().slice(0, 24),
-        homeDisciplinesDetail: (settingsPayload.homeDisciplinesDetail || '').trim().slice(0, 120),
         isPublic: true,
+        festName: (s.festName?.trim() || DEFAULT_SETTINGS.festName).slice(0, 140),
+        logoUrl: (s.logoUrl || '').trim().slice(0, 2048),
+        tagline: (s.tagline || '').trim().slice(0, 220),
+        ...(cleanSeedTheme ? { festivalTheme: cleanSeedTheme } : {}),
+        dates: (s.dates?.trim() || DEFAULT_SETTINGS.dates).slice(0, 100),
+        eventStartIso: (s.eventStartIso?.trim() || DEFAULT_SETTINGS.eventStartIso).slice(0, 40),
+        venue: (s.venue?.trim() || DEFAULT_SETTINGS.venue).slice(0, 160),
+        maxIndividualItems: Math.max(1, Math.min(20, Number(s.maxIndividualItems) || 3)),
+        maxGroupItems: Math.max(1, Math.min(20, Number(s.maxGroupItems) || 2)),
+        individualPos1: Math.max(0, Math.min(100, Number(s.individualPos1) || 0)),
+        individualPos2: Math.max(0, Math.min(100, Number(s.individualPos2) || 0)),
+        individualPos3: Math.max(0, Math.min(100, Number(s.individualPos3) || 0)),
+        individualGradeA: Math.max(0, Math.min(100, Number(s.individualGradeA) || 0)),
+        individualGradeB: Math.max(0, Math.min(100, Number(s.individualGradeB) || 0)),
+        groupPos1: Math.max(0, Math.min(100, Number(s.groupPos1) || 0)),
+        groupPos2: Math.max(0, Math.min(100, Number(s.groupPos2) || 0)),
+        groupPos3: Math.max(0, Math.min(100, Number(s.groupPos3) || 0)),
+        groupGradeA: Math.max(0, Math.min(100, Number(s.groupGradeA) || 0)),
+        groupGradeB: Math.max(0, Math.min(100, Number(s.groupGradeB) || 0)),
+        categories: (() => {
+          const clean = Array.isArray(s.categories)
+            ? s.categories.map((c) => c.trim().slice(0, 60)).filter(Boolean).slice(0, 20)
+            : [];
+          return clean.length > 0 ? clean : DEFAULT_SETTINGS.categories;
+        })(),
+        sections: (() => {
+          const clean = Array.isArray(s.sections)
+            ? s.sections.map((sec) => sec.trim().slice(0, 60)).filter(Boolean).slice(0, 15)
+            : [];
+          return clean.length > 0 ? clean : DEFAULT_SETTINGS.sections;
+        })(),
+        hidePublicDashboard: Boolean(s.hidePublicDashboard),
+        hidePublicResults: Boolean(s.hidePublicResults),
+        certFestName: (s.certFestName || '').trim().slice(0, 140),
+        certMotto: (s.certMotto || '').trim().slice(0, 220),
+        certLogoUrl: (s.certLogoUrl || '').trim().slice(0, 2048),
+        certTitle: (s.certTitle || 'CERTIFICATE OF MERIT').trim().slice(0, 80),
+        certOrganizer: (s.certOrganizer || '').trim().slice(0, 160),
+        certVenue: (s.certVenue || '').trim().slice(0, 160),
+        certDates: (s.certDates || '').trim().slice(0, 100),
+        certSealText: (s.certSealText || '').trim().slice(0, 60),
+        certSignatureLabel: (s.certSignatureLabel || 'Controller of the Fest').trim().slice(0, 100),
+        siteTitle: (s.siteTitle || '').trim().slice(0, 140),
+        siteIconUrl: (s.siteIconUrl || '').trim().slice(0, 2048),
+        homeDisciplinesLabel: (s.homeDisciplinesLabel || 'Festival Disciplines').trim().slice(0, 80),
+        homeDisciplinesValue: (s.homeDisciplinesValue || '').trim().slice(0, 24),
+        homeDisciplinesDetail: (s.homeDisciplinesDetail || '').trim().slice(0, 120),
         updatedAt: serverTimestamp(),
       });
 
       for (const team of demoStore.teams) {
+        const cleanCode = team.code.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20) || 'TM';
         batch1.set(doc(db, 'teams', team.id), {
           isPublic: true,
-          name: team.name.slice(0, 100),
-          code: team.code.toUpperCase().slice(0, 20),
-          motto: team.motto.slice(0, 180),
-          accentColor: team.accentColor.slice(0, 32),
-          leaderName: team.leaderName.slice(0, 120),
+          name: (team.name.trim() || 'Team').slice(0, 100),
+          code: cleanCode,
+          motto: (team.motto || '').slice(0, 180),
+          accentColor: (team.accentColor || '#0E7490').slice(0, 32),
+          leaderName: (team.leaderName || '').slice(0, 120),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -992,15 +1015,15 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       for (const prog of demoStore.programs) {
         batch1.set(doc(db, 'programs', prog.id), {
           isPublic: true,
-          name: prog.name.slice(0, 140),
-          category: prog.category,
+          name: (prog.name.trim() || 'Program').slice(0, 140),
+          category: (prog.category || 'A').slice(0, 60),
           section: (prog.section || 'General').trim().slice(0, 60),
-          itemType: prog.itemType,
-          stage: prog.stage.slice(0, 100),
-          scheduleTime: prog.scheduleTime.slice(0, 80),
-          maxParticipantsPerTeam: prog.maxParticipantsPerTeam,
-          groupSize: prog.groupSize,
-          registrationOpen: prog.registrationOpen,
+          itemType: prog.itemType === 'Group' ? 'Group' : 'Individual',
+          stage: (prog.stage?.trim() || '1d').slice(0, 100),
+          scheduleTime: (prog.scheduleTime?.trim() || '1d').slice(0, 80),
+          maxParticipantsPerTeam: Math.max(1, Math.min(20, Number(prog.maxParticipantsPerTeam) || 1)),
+          groupSize: Math.max(1, Math.min(15, Number(prog.groupSize) || 1)),
+          registrationOpen: Boolean(prog.registrationOpen),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -1008,31 +1031,43 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       await batch1.commit();
 
       // Batch 2: Candidates (requires teams to exist first per relational security rule)
+      const validTeamIds = new Set(demoStore.teams.map((t) => t.id));
+      const validProgramIds = new Set(demoStore.programs.map((p) => p.id));
+
       const batch2 = writeBatch(db);
       for (const cand of demoStore.candidates) {
+        if (!validTeamIds.has(cand.teamId)) continue;
+        const cleanChest = cand.chestNumber.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24) || 'C-1';
         batch2.set(doc(db, 'candidates', cand.id), {
           isPublic: true,
-          name: cand.name.slice(0, 120),
-          chestNumber: cand.chestNumber.toUpperCase().slice(0, 24),
+          name: (cand.name.trim() || 'Candidate').slice(0, 120),
+          chestNumber: cleanChest,
           teamId: cand.teamId,
-          section: cand.section,
+          section: (cand.section || 'General').slice(0, 60),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       }
 
-      const validTeamIds = new Set(demoStore.teams.map((t) => t.id));
-      const validProgramIds = new Set(demoStore.programs.map((p) => p.id));
-
       for (const reg of demoStore.registrations) {
         if (!validTeamIds.has(reg.teamId) || !validProgramIds.has(reg.programId)) continue;
+        const candidateIds = (reg.candidateIds || []).slice(0, 12);
+        const candidateNames = (reg.candidateNames || []).slice(0, candidateIds.length);
+        const chestNumbers = (reg.chestNumbers || []).slice(0, candidateIds.length);
+        if (
+          candidateIds.length === 0 ||
+          candidateNames.length !== candidateIds.length ||
+          chestNumbers.length !== candidateIds.length
+        ) {
+          continue;
+        }
         batch2.set(doc(db, 'registrations', reg.id), {
           programId: reg.programId,
           teamId: reg.teamId,
-          itemType: reg.itemType,
-          candidateIds: reg.candidateIds.slice(0, 12),
-          candidateNames: reg.candidateNames.slice(0, 12),
-          chestNumbers: reg.chestNumbers.slice(0, 12),
+          itemType: reg.itemType === 'Group' ? 'Group' : 'Individual',
+          candidateIds,
+          candidateNames: candidateNames.map((n) => (n?.trim() || 'Participant').slice(0, 120)),
+          chestNumbers: chestNumbers.map((c) => (c?.trim() || 'C-1').slice(0, 24)),
           createdByUid: firebaseUser.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1047,10 +1082,10 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         batch3.set(doc(db, 'results', res.id), {
           isPublic: true,
           programId: res.programId,
-          programName: res.programName.slice(0, 140),
-          category: res.category,
-          itemType: res.itemType,
-          entries: res.entries.slice(0, 25),
+          programName: (res.programName?.trim() || 'Program').slice(0, 140),
+          category: (res.category?.trim() || 'A').slice(0, 60),
+          itemType: res.itemType === 'Group' ? 'Group' : 'Individual',
+          entries: (res.entries || []).slice(0, 25),
           publishedByUid: firebaseUser.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1058,73 +1093,82 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       }
 
       for (const upd of demoStore.updates) {
+        const priority = upd.priority === 'Urgent' || upd.priority === 'Schedule' ? upd.priority : 'Info';
         batch3.set(doc(db, 'updates', upd.id), {
           isPublic: true,
-          title: upd.title.slice(0, 160),
-          content: upd.content.slice(0, 1200),
-          priority: upd.priority,
-          authorName: upd.authorName.slice(0, 100),
+          title: (upd.title?.trim() || 'Festival Update').slice(0, 160),
+          content: (upd.content?.trim() || 'Announcement').slice(0, 1200),
+          priority,
+          authorName: (upd.authorName?.trim() || 'Festival Desk').slice(0, 100),
           createdByUid: firebaseUser.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       }
 
+      const validDownloadCategories = new Set(['Schedule', 'Rulebook', 'Brochure', 'Forms']);
       for (const dl of demoStore.downloads) {
+        if (!dl.fileUrl?.trim()) continue;
         batch3.set(doc(db, 'downloads', dl.id), {
           isPublic: true,
-          title: dl.title.slice(0, 160),
-          category: dl.category,
-          description: dl.description.slice(0, 400),
-          fileName: dl.fileName.slice(0, 140),
-          fileSize: dl.fileSize.slice(0, 32),
-          fileUrl: dl.fileUrl.slice(0, 2048),
+          title: (dl.title?.trim() || 'Document').slice(0, 160),
+          category: validDownloadCategories.has(dl.category) ? dl.category : 'Forms',
+          description: (dl.description || '').slice(0, 400),
+          fileName: (dl.fileName?.trim() || 'document.pdf').slice(0, 140),
+          fileSize: (dl.fileSize?.trim() || '1 MB').slice(0, 32),
+          fileUrl: dl.fileUrl.trim().slice(0, 2048),
           uploadedByUid: firebaseUser.uid,
           createdAt: serverTimestamp(),
         });
       }
 
+      const validGalleryStatuses = new Set(['approved', 'pending', 'rejected']);
       for (const gal of demoStore.gallery) {
+        if (!gal.imageUrl?.trim()) continue;
         batch3.set(doc(db, 'gallery', gal.id), {
-          title: gal.title.slice(0, 140),
-          caption: gal.caption.slice(0, 400),
-          imageUrl: gal.imageUrl.slice(0, 2048),
-          eventCategory: gal.eventCategory,
-          teamId: gal.teamId.slice(0, 128),
-          teamName: gal.teamName.slice(0, 100),
-          uploaderName: gal.uploaderName.slice(0, 100),
+          title: (gal.title?.trim() || 'Festival Photo').slice(0, 140),
+          caption: (gal.caption || '').slice(0, 400),
+          imageUrl: gal.imageUrl.trim().slice(0, 2048),
+          eventCategory: (gal.eventCategory?.trim() || 'General').slice(0, 60),
+          teamId: (gal.teamId || '').slice(0, 128),
+          teamName: (gal.teamName || '').slice(0, 100),
+          uploaderName: (gal.uploaderName?.trim() || 'Festival Media').slice(0, 100),
           uploaderUid: firebaseUser.uid,
-          status: gal.status,
+          status: validGalleryStatuses.has(gal.status) ? gal.status : 'approved',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       }
 
       for (const acc of demoStore.accounts) {
-        const accountId = normalizeEmailId(acc.email);
+        const cleanEmail = (acc.email || '').trim().toLowerCase().slice(0, 200);
+        if (!cleanEmail) continue;
+        const accountId = normalizeEmailId(cleanEmail);
+        if (!accountId) continue;
         batch3.set(doc(db, 'teamAccounts', accountId), {
-          email: acc.email.toLowerCase().slice(0, 200),
-          displayName: acc.displayName.slice(0, 120),
-          role: acc.role,
-          teamId: acc.teamId.slice(0, 128),
-          teamName: acc.teamName.slice(0, 120),
+          email: cleanEmail,
+          displayName: (acc.displayName?.trim() || cleanEmail).slice(0, 120),
+          role: acc.role === 'admin' ? 'admin' : 'team_leader',
+          teamId: (acc.teamId || '').slice(0, 128),
+          teamName: (acc.teamName || '').slice(0, 120),
           createdByUid: firebaseUser.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
       }
 
+      const validScheduleTypes = new Set(['Individual', 'Group', 'Ceremony', 'General']);
       for (const sch of demoStore.schedules) {
         batch3.set(doc(db, 'schedules', sch.id), {
           isPublic: true,
           code: (sch.code || '').slice(0, 24),
-          programName: sch.programName.slice(0, 140),
+          programName: (sch.programName?.trim() || 'Program').slice(0, 140),
           date: /^\d{4}-\d{2}-\d{2}$/.test(sch.date) ? sch.date : '2026-12-18',
           startTime: /^\d{2}:\d{2}$/.test(sch.startTime) ? sch.startTime : '09:00',
           endTime: (sch.endTime || '').slice(0, 10),
-          stage: (sch.stage || 'Main Stage').slice(0, 100),
-          category: (sch.category || 'General').slice(0, 60),
-          itemType: sch.itemType,
+          stage: (sch.stage?.trim() || 'Main Stage').slice(0, 100),
+          category: (sch.category?.trim() || 'General').slice(0, 60),
+          itemType: validScheduleTypes.has(sch.itemType) ? sch.itemType : 'General',
           notes: (sch.notes || '').slice(0, 220),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1171,10 +1215,13 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
   // Settings CRUD
   const saveSettings = useCallback(
     async (next: Omit<FestSettings, 'id' | 'isPublic' | 'updatedAt'>) => {
+      const cleanTheme = (next.festivalTheme || '').trim().slice(0, 180);
+      const includeThemeInCloud = Boolean(cleanTheme || cloudSettings?.festivalTheme !== undefined);
       const sanitized = {
         festName: (next.festName.trim() || DEFAULT_SETTINGS.festName).slice(0, 140),
         logoUrl: (next.logoUrl || '').trim().slice(0, 2048),
         tagline: next.tagline.trim().slice(0, 220),
+        ...(includeThemeInCloud ? { festivalTheme: cleanTheme } : {}),
         dates: (next.dates.trim() || DEFAULT_SETTINGS.dates).slice(0, 100),
         eventStartIso: (next.eventStartIso.trim() || DEFAULT_SETTINGS.eventStartIso).slice(0, 40),
         venue: (next.venue.trim() || DEFAULT_SETTINGS.venue).slice(0, 160),
@@ -1220,6 +1267,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         id: cloudSettings?.id || 'fest_config',
         isPublic: true,
         ...sanitized,
+        festivalTheme: cleanTheme,
         updatedAt: new Date().toISOString(),
       };
 
@@ -2145,10 +2193,12 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       programId: string;
       teamId: string;
       candidateIds: string[];
+      adminOverride?: boolean;
     }): Promise<{ ok: true } | { ok: false; reason: string }> => {
       const program = programs.find((p) => p.id === input.programId);
       if (!program) return { ok: false, reason: 'Program not found.' };
 
+      const isAdminCaller = session?.role === 'admin';
       const check = validateRegistrationAttempt({
         program,
         teamId: input.teamId,
@@ -2156,6 +2206,8 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         candidates,
         registrations,
         settings,
+        bypassClosed: isAdminCaller,
+        overrideLimits: Boolean(isAdminCaller && input.adminOverride),
       });
       if (!check.ok) return check;
 
@@ -2195,16 +2247,21 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
       return { ok: true };
     },
-    [candidates, cloudHasTeams, firebaseUser, isCloudWriteMode, programs, registrations, session?.uid, settings]
+    [candidates, cloudHasTeams, firebaseUser, isCloudWriteMode, programs, registrations, session?.role, session?.uid, settings]
   );
 
   const updateRegistration = useCallback(
-    async (id: string, candidateIds: string[]): Promise<{ ok: true } | { ok: false; reason: string }> => {
+    async (
+      id: string,
+      candidateIds: string[],
+      options?: { adminOverride?: boolean }
+    ): Promise<{ ok: true } | { ok: false; reason: string }> => {
       const existing = registrations.find((r) => r.id === id);
       if (!existing) return { ok: false, reason: 'Registration entry not found.' };
       const program = programs.find((p) => p.id === existing.programId);
       if (!program) return { ok: false, reason: 'Associated program not found.' };
 
+      const isAdminCaller = session?.role === 'admin';
       const check = validateRegistrationAttempt({
         program,
         teamId: existing.teamId,
@@ -2213,6 +2270,8 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         registrations,
         settings,
         editingRegistrationId: id,
+        bypassClosed: isAdminCaller,
+        overrideLimits: Boolean(isAdminCaller && options?.adminOverride),
       });
       if (!check.ok) return check;
 
@@ -2245,7 +2304,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       }
       return { ok: true };
     },
-    [candidates, cloudHasTeams, isCloudWriteMode, programs, registrations, settings]
+    [candidates, cloudHasTeams, isCloudWriteMode, programs, registrations, session?.role, settings]
   );
 
   const deleteRegistration = useCallback(

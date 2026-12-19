@@ -278,6 +278,22 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                     {settings.festName}
                   </motion.h1>
 
+                  {settings.festivalTheme?.trim() && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 16 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.5, delay: 0.12, ease: EASE_OUT_EXPO }}
+                      className="border-l-2 border-[#DC1E1E] pl-3.5"
+                    >
+                      <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[#DC1E1E]">
+                        Festival Theme
+                      </span>
+                      <p className="mt-0.5 font-display text-lg sm:text-xl font-semibold text-slate-800 leading-snug">
+                        {settings.festivalTheme.trim()}
+                      </p>
+                    </motion.div>
+                  )}
+
                   <motion.p
                     initial={{ opacity: 0, y: 18 }}
                     animate={{ opacity: 1, y: 0 }}

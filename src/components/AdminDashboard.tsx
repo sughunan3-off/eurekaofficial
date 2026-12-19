@@ -21,6 +21,7 @@ import {
   Tag,
   Trash2,
   Upload,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -32,6 +33,7 @@ import { AdminResultsEngine } from './AdminResultsEngine';
 import { AdminResultsPrintSheet } from './AdminResultsPrintSheet';
 import { AdminScheduleManager } from './AdminScheduleManager';
 import { AdminPrintLists } from './AdminPrintLists';
+import { AdminContestantsManager } from './AdminContestantsManager';
 import type {
   CandidateSection,
   GalleryCategory,
@@ -45,6 +47,7 @@ type AdminTab =
   | 'accounts'
   | 'teams'
   | 'programs'
+  | 'contestants'
   | 'schedule'
   | 'categories'
   | 'results'
@@ -123,6 +126,7 @@ export function AdminDashboard() {
     updateTeam,
     deleteTeam,
     createCandidate,
+    updateCandidate,
     deleteCandidate,
     bulkImportCandidates,
     upsertManagedAccount,
@@ -163,6 +167,7 @@ export function AdminDashboard() {
     leaderName: '',
   });
   const [candForm, setCandForm] = useState({
+    id: '',
     name: '',
     chestNumber: '',
     teamId: teams[0]?.id || '',
@@ -355,6 +360,7 @@ export function AdminDashboard() {
     { id: 'accounts', label: 'Users & Leaders', icon: ShieldCheck, count: accounts.length },
     { id: 'teams', label: 'Teams & Roster', icon: Users, count: candidates.length },
     { id: 'programs', label: 'Programs & Rules', icon: Layers, count: programs.length },
+    { id: 'contestants', label: 'Contestants & Entries', icon: UserCheck, count: registrations.length },
     { id: 'schedule', label: 'Schedule & Print', icon: CalendarDays, count: schedules.length },
     { id: 'categories', label: 'Categories & Sections', icon: Tag, count: settings.categories.length },
     { id: 'results', label: 'Results Engine', icon: Award, count: results.length },
@@ -406,16 +412,26 @@ export function AdminDashboard() {
     }
     const chest = candForm.chestNumber.trim() || generateNextChest(targetTeam);
     try {
-      await createCandidate({
-        name: candForm.name,
-        chestNumber: chest,
-        teamId: targetTeam,
-        section: candForm.section,
-      });
-      notify(`Candidate ${candForm.name} (${chest}) added to roster.`, 'success');
-      setCandForm({ name: '', chestNumber: '', teamId: targetTeam, section: candForm.section });
+      if (candForm.id) {
+        await updateCandidate(candForm.id, {
+          name: candForm.name,
+          chestNumber: chest,
+          teamId: targetTeam,
+          section: candForm.section,
+        });
+        notify(`Updated candidate ${candForm.name} (${chest}).`, 'success');
+      } else {
+        await createCandidate({
+          name: candForm.name,
+          chestNumber: chest,
+          teamId: targetTeam,
+          section: candForm.section,
+        });
+        notify(`Candidate ${candForm.name} (${chest}) added to roster.`, 'success');
+      }
+      setCandForm({ id: '', name: '', chestNumber: '', teamId: targetTeam, section: candForm.section });
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Unable to add candidate.', 'error');
+      notify(err instanceof Error ? err.message : 'Unable to save candidate.', 'error');
     }
   };
 
@@ -1298,7 +1314,28 @@ export function AdminDashboard() {
               {/* Single Candidate + Bulk Import Side-by-Side */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <form onSubmit={handleAddCandidate} className={`${CARD_CLS} p-6 space-y-4`}>
-                  <h3 className="font-display text-base font-semibold text-slate-900">Add Candidate</h3>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-base font-semibold text-slate-900">
+                      {candForm.id ? 'Edit Candidate' : 'Add Candidate'}
+                    </h3>
+                    {candForm.id && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCandForm({
+                            id: '',
+                            name: '',
+                            chestNumber: '',
+                            teamId: teams[0]?.id || '',
+                            section: settings.sections[0] || 'Senior',
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <X className="h-3 w-3" /> Cancel
+                      </button>
+                    )}
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       type="text"
@@ -1342,8 +1379,8 @@ export function AdminDashboard() {
                     type="submit"
                     className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-800 cursor-pointer"
                   >
-                    <Plus className="h-4 w-4" />
-                    <span>Add Candidate</span>
+                    {candForm.id ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                    <span>{candForm.id ? 'Save Candidate' : 'Add Candidate'}</span>
                   </button>
                 </form>
 
@@ -1426,17 +1463,44 @@ export function AdminDashboard() {
                             <td className="py-3 px-4 text-slate-900 font-medium">{c.name}</td>
                             <td className="py-3 px-4 text-slate-600">{team?.name || 'Unknown'}</td>
                             <td className="py-3 px-4 text-xs text-slate-500">{c.section}</td>
-                            <td className="py-3 px-5 text-right">
-                              <button
-                                type="button"
-                                onClick={async () => {
-                                  await deleteCandidate(c.id);
-                                  notify(`Removed ${c.name} from roster.`, 'info');
-                                }}
-                                className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs text-rose-700 hover:bg-rose-100 cursor-pointer"
-                              >
-                                <Trash2 className="h-3 w-3" /> Delete
-                              </button>
+                            <td className="py-3 px-5 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setCandForm({
+                                      id: c.id,
+                                      name: c.name,
+                                      chestNumber: c.chestNumber,
+                                      teamId: c.teamId,
+                                      section: c.section,
+                                    });
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded border border-cyan-200 bg-cyan-50 px-2.5 py-1 text-xs text-cyan-800 hover:bg-cyan-100 cursor-pointer"
+                                >
+                                  <Edit3 className="h-3 w-3" /> Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await deleteCandidate(c.id);
+                                    if (candForm.id === c.id) {
+                                      setCandForm({
+                                        id: '',
+                                        name: '',
+                                        chestNumber: '',
+                                        teamId: teams[0]?.id || '',
+                                        section: settings.sections[0] || 'Senior',
+                                      });
+                                    }
+                                    notify(`Removed ${c.name} from roster.`, 'info');
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs text-rose-700 hover:bg-rose-100 cursor-pointer"
+                                >
+                                  <Trash2 className="h-3 w-3" /> Delete
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1449,6 +1513,9 @@ export function AdminDashboard() {
               )}
             </div>
           )}
+
+          {/* TAB 4B: PROGRAM CONTESTANTS & PRINT LISTS */}
+          {activeTab === 'contestants' && <AdminContestantsManager />}
 
           {/* TAB 4: PROGRAMS & PARTICIPATION LIMITS + B&W PRINT */}
           {activeTab === 'programs' && (
@@ -2813,6 +2880,20 @@ export function AdminDashboard() {
                       onChange={(e) => setSettingsDraft({ ...settingsDraft, tagline: e.target.value })}
                       className={`w-full ${INPUT_CLS}`}
                     />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-medium text-slate-600 mb-1">Festival Theme</label>
+                    <input
+                      type="text"
+                      maxLength={180}
+                      placeholder="e.g. Science for Humanity · Heritage & Innovation"
+                      value={settingsDraft.festivalTheme || ''}
+                      onChange={(e) => setSettingsDraft({ ...settingsDraft, festivalTheme: e.target.value })}
+                      className={`w-full ${INPUT_CLS}`}
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Highlighted on the homepage hero and live dashboard header. Leave blank to hide.
+                    </p>
                   </div>
                   <div className="md:col-span-2">
                     <label className="block text-xs font-medium text-slate-600 mb-1">Venue</label>

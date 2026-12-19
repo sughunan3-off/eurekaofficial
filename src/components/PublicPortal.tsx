@@ -116,6 +116,17 @@ export function PublicPortal({ mode, onNavigate, onOpenLogin }: PublicPortalProp
                   {settings.festName}
                 </h1>
 
+                {settings.festivalTheme?.trim() && (
+                  <div className="border-l-2 border-cyan-700 pl-3.5">
+                    <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-700">
+                      Festival Theme
+                    </span>
+                    <p className="mt-0.5 font-display text-base sm:text-lg font-semibold text-slate-800 leading-snug">
+                      {settings.festivalTheme.trim()}
+                    </p>
+                  </div>
+                )}
+
                 <p className="max-w-2xl text-base text-slate-600 leading-relaxed">
                   {settings.tagline}
                 </p>

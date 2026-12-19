@@ -55,8 +55,6 @@ service cloud.firestore {
     function isAdmin() {
       return isVerified() && (
         request.auth.token.email == 'mohammedpk798@gmail.com' ||
-        request.auth.token.email == 'mtshiblurahman@gmail.com' ||
-        request.auth.token.email == 'haseebabdul3843@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
         (hasTeamAccount() && getTeamAccount().role == 'admin')
       );
@@ -136,7 +134,7 @@ service cloud.firestore {
           'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'isPublic', 'festName', 'logoUrl', 'tagline', 'dates', 'eventStartIso', 'venue',
+          'isPublic', 'festName', 'logoUrl', 'tagline', 'festivalTheme', 'dates', 'eventStartIso', 'venue',
           'maxIndividualItems', 'maxGroupItems',
           'individualPos1', 'individualPos2', 'individualPos3', 'individualGradeA', 'individualGradeB',
           'groupPos1', 'groupPos2', 'groupPos3', 'groupGradeA', 'groupGradeB',
@@ -150,6 +148,7 @@ service cloud.firestore {
         data.isPublic == true &&
         isNonEmptyString(data.festName, 140) &&
         (!('logoUrl' in data) || isBoundedString(data.logoUrl, 2048)) &&
+        (!('festivalTheme' in data) || isBoundedString(data.festivalTheme, 180)) &&
         (!('hidePublicDashboard' in data) || data.hidePublicDashboard is bool) &&
         (!('hidePublicResults' in data) || data.hidePublicResults is bool) &&
         (!('certFestName' in data) || isBoundedString(data.certFestName, 140)) &&
@@ -434,7 +433,7 @@ service cloud.firestore {
       allow update: if isVerified() && isValidId(settingId) && isValidFestSettings(incoming()) &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'festName', 'logoUrl', 'tagline', 'dates', 'eventStartIso', 'venue',
+          'festName', 'logoUrl', 'tagline', 'festivalTheme', 'dates', 'eventStartIso', 'venue',
           'maxIndividualItems', 'maxGroupItems',
           'individualPos1', 'individualPos2', 'individualPos3', 'individualGradeA', 'individualGradeB',
           'groupPos1', 'groupPos2', 'groupPos3', 'groupGradeA', 'groupGradeB',

@@ -1,17 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { jsPDF } from 'jspdf';
 import { Download, FileText, Printer } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
 import { useToast } from '../context/ToastContext';
 import { drawAnekMalayalamMasthead } from '../lib/pdfMastheadFont';
-import type { Candidate, ItemType, Program, Team } from '../types/festival';
+import type { Candidate, ItemType, Program, Registration, Team } from '../types/festival';
 
 const INPUT_CLS =
   'rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none';
 const CARD_CLS = 'rounded-xl border border-slate-200 bg-white shadow-xs';
 
 interface AdminPrintListsProps {
-  mode: 'programs' | 'members';
+  mode: 'programs' | 'members' | 'program-contestants';
+  initialProgramId?: string;
 }
 
 const SECTION_ORDER_RANK = (sec: string): number => {
@@ -39,17 +40,24 @@ const formatProgramQuotaText = (prog: Program): string => {
     : `MAX ${prog.maxParticipantsPerTeam}/TEAM`;
 };
 
-export function AdminPrintLists({ mode }: AdminPrintListsProps) {
-  const { settings, programs, teams, candidates } = useFestival();
+export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps) {
+  const { settings, programs, teams, candidates, registrations } = useFestival();
   const { notify } = useToast();
 
   const isPrograms = mode === 'programs';
+  const isProgramContestants = mode === 'program-contestants';
 
   // Shared print masthead controls
   const [festHeading, setFestHeading] = useState(settings.festName);
   const [festMotto, setFestMotto] = useState(settings.tagline);
-  const [docLabel, setDocLabel] = useState(isPrograms ? 'PROGRAMME LIST' : 'CANDIDATES LIST');
-  const [pdfTheme, setPdfTheme] = useState<'crimson' | 'bw'>(isPrograms ? 'crimson' : 'crimson');
+  const [docLabel, setDocLabel] = useState(
+    isPrograms
+      ? 'PROGRAMME LIST'
+      : isProgramContestants
+        ? 'PROGRAMME CONTESTANTS LIST'
+        : 'CANDIDATES LIST'
+  );
+  const [pdfTheme, setPdfTheme] = useState<'crimson' | 'bw'>('crimson');
   const [includeSignatures, setIncludeSignatures] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
 
@@ -65,6 +73,24 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
   const [selectedTeamId, setSelectedTeamId] = useState<string>('ALL');
   const [selectedSection, setSelectedSection] = useState<string>('ALL');
   const [memberSort, setMemberSort] = useState<'chest' | 'name'>('chest');
+
+  // Program contestants print filters
+  const [selectedContestantProgramId, setSelectedContestantProgramId] = useState<string>(
+    initialProgramId || 'ALL'
+  );
+  const [contestantSection, setContestantSection] = useState<string>('ALL');
+  const [contestantCategory, setContestantCategory] = useState<string>('ALL');
+  const [contestantTeamId, setContestantTeamId] = useState<string>('ALL');
+  const [contestantSort, setContestantSort] = useState<'team' | 'chest' | 'name'>('team');
+  const [separatePagesByProgram, setSeparatePagesByProgram] = useState(true);
+  const [includeEmptyPrograms, setIncludeEmptyPrograms] = useState(false);
+  const [includeRemarksCol, setIncludeRemarksCol] = useState(true);
+
+  useEffect(() => {
+    if (isProgramContestants && initialProgramId) {
+      setSelectedContestantProgramId(initialProgramId);
+    }
+  }, [isProgramContestants, initialProgramId]);
 
   const isCrimson = pdfTheme === 'crimson';
 
@@ -181,6 +207,123 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
   const totalPrintedMembers = useMemo(
     () => groupedMembers.reduce((sum, g) => sum + g.members.length, 0),
     [groupedMembers]
+  );
+
+  // Sorted programs for Program Contestants selector
+  const sortedAllPrograms = useMemo(() => {
+    return programs.slice().sort((a, b) => {
+      const secA = (a.section || 'General').trim() || 'General';
+      const secB = (b.section || 'General').trim() || 'General';
+      const rankDiff = SECTION_ORDER_RANK(secA) - SECTION_ORDER_RANK(secB);
+      if (rankDiff !== 0) return rankDiff;
+      const catCmp = a.category.localeCompare(b.category);
+      if (catCmp !== 0) return catCmp;
+      return a.name.localeCompare(b.name);
+    });
+  }, [programs]);
+
+  const teamLookup = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
+
+  // Per-program contestant lists with explicit Team Name and Category info
+  const programContestantGroups = useMemo(() => {
+    const deriveCode = (prog: Program, idx: number) => {
+      const secPrefix = ((prog.section || 'General').replace(/[^a-zA-Z]/g, '').toUpperCase()[0] || 'G');
+      const catPrefix = ((prog.category || 'P').replace(/[^a-zA-Z]/g, '').toUpperCase()[0] || 'P');
+      return `${secPrefix}${catPrefix}${String(idx + 1).padStart(2, '0')}`;
+    };
+
+    const codeById = new Map<string, string>();
+    const secCounters = new Map<string, number>();
+    sortedAllPrograms.forEach((p) => {
+      const sec = (p.section || 'General').trim() || 'General';
+      const count = secCounters.get(sec) || 0;
+      secCounters.set(sec, count + 1);
+      codeById.set(p.id, deriveCode(p, count));
+    });
+
+    const filteredList = sortedAllPrograms.filter((p) => {
+      if (selectedContestantProgramId !== 'ALL' && p.id !== selectedContestantProgramId) return false;
+      const sec = (p.section || 'General').trim() || 'General';
+      if (contestantSection !== 'ALL' && sec !== contestantSection) return false;
+      if (contestantCategory !== 'ALL' && p.category !== contestantCategory) return false;
+      return true;
+    });
+
+    const groups: {
+      program: Program;
+      code: string;
+      sectionLabel: string;
+      entries: {
+        reg: Registration;
+        teamName: string;
+        teamCode: string;
+        categoryLabel: string;
+        chestText: string;
+        nameText: string;
+      }[];
+      totalIndividuals: number;
+    }[] = [];
+
+    for (const prog of filteredList) {
+      const progRegs = registrations
+        .filter((r) => {
+          if (r.programId !== prog.id) return false;
+          if (contestantTeamId !== 'ALL' && r.teamId !== contestantTeamId) return false;
+          return true;
+        })
+        .map((reg) => {
+          const team = teamLookup.get(reg.teamId);
+          const sec = (prog.section || 'General').trim() || 'General';
+          return {
+            reg,
+            teamName: team?.name || 'Unknown Team',
+            teamCode: team?.code || '---',
+            categoryLabel: `${sec} · ${prog.category}`,
+            chestText: reg.chestNumbers.join(', '),
+            nameText: reg.candidateNames.join(', '),
+          };
+        })
+        .sort((a, b) => {
+          if (contestantSort === 'team') {
+            const teamCmp = a.teamName.localeCompare(b.teamName);
+            if (teamCmp !== 0) return teamCmp;
+            return a.chestText.localeCompare(b.chestText, undefined, { numeric: true });
+          }
+          if (contestantSort === 'chest') {
+            return a.chestText.localeCompare(b.chestText, undefined, { numeric: true });
+          }
+          return a.nameText.localeCompare(b.nameText);
+        });
+
+      const showEmpty = includeEmptyPrograms || selectedContestantProgramId !== 'ALL';
+      if (progRegs.length === 0 && !showEmpty) continue;
+
+      const sec = (prog.section || 'General').trim() || 'General';
+      groups.push({
+        program: prog,
+        code: codeById.get(prog.id) || 'PRG',
+        sectionLabel: formatSectionCategoryLabel(sec),
+        entries: progRegs,
+        totalIndividuals: progRegs.reduce((sum, e) => sum + e.reg.candidateIds.length, 0),
+      });
+    }
+
+    return groups;
+  }, [
+    sortedAllPrograms,
+    registrations,
+    teamLookup,
+    selectedContestantProgramId,
+    contestantSection,
+    contestantCategory,
+    contestantTeamId,
+    contestantSort,
+    includeEmptyPrograms,
+  ]);
+
+  const totalContestantEntries = useMemo(
+    () => programContestantGroups.reduce((sum, g) => sum + g.entries.length, 0),
+    [programContestantGroups]
   );
 
   // --- Shared Reference-Design Vector PDF Helpers (Matching Schedule.pdf + Anek Malayalam Masthead) ---
@@ -677,7 +820,217 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
     }
   };
 
-  const itemCount = isPrograms ? filteredPrograms.length : totalPrintedMembers;
+  // --- Vector PDF Export: Per-Program Contestants List (with Team Name & Category) ---
+  const handleDownloadProgramContestantsPdf = async () => {
+    if (programContestantGroups.length === 0) {
+      notify('No program contestant lists match the selected filters.', 'warning');
+      return;
+    }
+    setIsExporting(true);
+    try {
+      const ctx = createReferencePdfContext('PROGRAMME CONTESTANTS LIST', 12);
+      const {
+        doc,
+        marginX,
+        contentW,
+        bottomLimitY,
+        primaryRGB,
+        textRGB,
+        setSolid,
+        setDashed,
+        drawTopMasthead,
+        drawSectionPill,
+        drawSignaturesIfEnabled,
+      } = ctx;
+
+      const xRight = marginX + contentW;
+
+      // Column widths summing to 186 mm
+      const colNoW = 11;
+      const colChestW = 25;
+      const colTeamW = 36;
+      const colCatW = 28;
+      const colSignW = includeRemarksCol ? 28 : 0;
+      const colNameW = contentW - (colNoW + colChestW + colTeamW + colCatW + colSignW);
+
+      const xNo = marginX;
+      const xChest = xNo + colNoW;
+      const xName = xChest + colChestW;
+      const xTeam = xName + colNameW;
+      const xCat = xTeam + colTeamW;
+      const xSign = xCat + colCatW;
+
+      const drawHeader = (startY: number): number => {
+        const headerH = 8.0;
+        doc.setFillColor(...primaryRGB);
+        doc.rect(marginX, startY, contentW, headerH, 'F');
+        setSolid(0.5);
+        doc.rect(marginX, startY, contentW, headerH, 'S');
+
+        doc.setFont('times', 'bold');
+        doc.setFontSize(8.4);
+        doc.setTextColor(255, 255, 255);
+        doc.text('No.', xNo + colNoW / 2, startY + 5.2, { align: 'center' });
+        doc.text('Chest No.', xChest + colChestW / 2, startY + 5.2, { align: 'center' });
+        doc.text('Candidate Name(s)', xName + colNameW / 2, startY + 5.2, { align: 'center' });
+        doc.text('Team Name', xTeam + colTeamW / 2, startY + 5.2, { align: 'center' });
+        doc.text('Category', xCat + colCatW / 2, startY + 5.2, { align: 'center' });
+        if (includeRemarksCol) {
+          doc.text('Sign / Remarks', xSign + colSignW / 2, startY + 5.2, { align: 'center' });
+        }
+        return startY + headerH;
+      };
+
+      const drawProgramMetaLine = (startY: number, group: (typeof programContestantGroups)[number]): number => {
+        const metaParts = [
+          `Code: ${group.code}`,
+          `Category: ${group.sectionLabel} (Area ${group.program.category})`,
+          `Format: ${group.program.itemType}`,
+          `Entries: ${group.entries.length} (${group.totalIndividuals} ${group.totalIndividuals === 1 ? 'Candidate' : 'Candidates'})`,
+        ];
+        doc.setFont('times', 'italic');
+        doc.setFontSize(8.2);
+        doc.setTextColor(70, 70, 70);
+        doc.text(metaParts.join('   ·   '), marginX + contentW / 2, startY + 1, { align: 'center' });
+        return startY + 4.5;
+      };
+
+      let y = 0;
+
+      for (let gIdx = 0; gIdx < programContestantGroups.length; gIdx += 1) {
+        const group = programContestantGroups[gIdx];
+        if (separatePagesByProgram) {
+          if (gIdx > 0) doc.addPage();
+          y = await drawTopMasthead();
+        } else if (gIdx === 0) {
+          y = await drawTopMasthead();
+        } else {
+          y += 10;
+          if (y + 38 > bottomLimitY) {
+            doc.addPage();
+            y = 16;
+          }
+        }
+
+        const pillLabel = `${group.program.name.toUpperCase()}`;
+        y = drawSectionPill(y, pillLabel);
+        y = drawProgramMetaLine(y, group);
+        let tableTopY = y;
+        y = drawHeader(y);
+
+        const closeFrame = (bottomY: number) => {
+          setSolid(0.5);
+          doc.rect(marginX, tableTopY, contentW, bottomY - tableTopY, 'S');
+        };
+
+        if (group.entries.length === 0) {
+          const rowH = 8.4;
+          doc.setFont('times', 'italic');
+          doc.setFontSize(8.5);
+          doc.setTextColor(95, 95, 95);
+          doc.text('No contestants registered yet for this programme.', marginX + contentW / 2, y + 5.4, {
+            align: 'center',
+          });
+          y += rowH;
+        } else {
+          group.entries.forEach((entry, idx) => {
+            doc.setFont('times', 'normal');
+            doc.setFontSize(8.4);
+            const chestLines = entry.reg.chestNumbers.map((c) => c.toUpperCase());
+            const nameLines = entry.reg.candidateNames.flatMap(
+              (n) => doc.splitTextToSize(n.toUpperCase(), colNameW - 3.6) as string[]
+            );
+            const teamLines = doc.splitTextToSize(
+              `${entry.teamName.toUpperCase()} (${entry.teamCode})`,
+              colTeamW - 3.2
+            ) as string[];
+            const catLines = doc.splitTextToSize(entry.categoryLabel.toUpperCase(), colCatW - 2.8) as string[];
+            const maxLines = Math.max(chestLines.length, nameLines.length, teamLines.length, catLines.length, 1);
+            const rowH = Math.max(7.8, maxLines * 3.7 + 3.0);
+
+            if (y + rowH > bottomLimitY) {
+              closeFrame(y);
+              doc.addPage();
+              y = drawSectionPill(16, `${group.program.name.toUpperCase()} (Continued)`);
+              y = drawProgramMetaLine(y, group);
+              tableTopY = y;
+              y = drawHeader(y);
+            }
+
+            if (idx > 0) {
+              setDashed();
+              doc.line(marginX, y, xRight, y);
+            }
+
+            setDashed();
+            doc.line(xChest, y, xChest, y + rowH);
+            doc.line(xName, y, xName, y + rowH);
+            doc.line(xTeam, y, xTeam, y + rowH);
+            doc.line(xCat, y, xCat, y + rowH);
+            if (includeRemarksCol) doc.line(xSign, y, xSign, y + rowH);
+            doc.setLineDashPattern([], 0);
+
+            doc.setTextColor(...textRGB);
+            const vMid = y + rowH / 2 + 1.0;
+
+            doc.setFont('times', 'normal');
+            doc.setFontSize(8.4);
+            doc.text(String(idx + 1).padStart(2, '0'), xNo + colNoW / 2, vMid, { align: 'center' });
+
+            const chestStartY = y + (rowH - chestLines.length * 3.7) / 2 + 2.7;
+            chestLines.forEach((ln, i) => {
+              doc.text(ln, xChest + colChestW / 2, chestStartY + i * 3.7, { align: 'center' });
+            });
+
+            const nameStartY = y + (rowH - nameLines.length * 3.7) / 2 + 2.7;
+            nameLines.forEach((ln, i) => {
+              doc.text(ln, xName + 1.8, nameStartY + i * 3.7);
+            });
+
+            const teamStartY = y + (rowH - teamLines.length * 3.6) / 2 + 2.6;
+            doc.setFont('times', 'bold');
+            doc.setFontSize(7.8);
+            teamLines.forEach((ln, i) => {
+              doc.text(ln, xTeam + colTeamW / 2, teamStartY + i * 3.6, { align: 'center' });
+            });
+
+            const catStartY = y + (rowH - catLines.length * 3.6) / 2 + 2.6;
+            doc.setFont('times', 'normal');
+            doc.setFontSize(7.6);
+            catLines.forEach((ln, i) => {
+              doc.text(ln, xCat + colCatW / 2, catStartY + i * 3.6, { align: 'center' });
+            });
+
+            y += rowH;
+          });
+        }
+
+        closeFrame(y);
+      }
+
+      drawSignaturesIfEnabled(y, ['STAGE MANAGER', 'CHIEF JUDGE', 'PROGRAMME CONVENER']);
+
+      const fileSlug =
+        selectedContestantProgramId !== 'ALL' && programContestantGroups[0]
+          ? programContestantGroups[0].program.name
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-|-$/g, '')
+          : 'all-programmes';
+      doc.save(`${fileSlug}-contestants-list.pdf`);
+      notify('Downloaded Programme Contestants PDF!', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'PDF export failed.', 'error');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const itemCount = isPrograms
+    ? filteredPrograms.length
+    : isProgramContestants
+      ? programContestantGroups.length
+      : totalPrintedMembers;
   const accentText = isCrimson ? 'text-[#B00000]' : 'text-black';
   const accentBorder = isCrimson ? 'border-[#B00000]' : 'border-black';
   const dashedBorder = isCrimson ? 'border-[#C84B4B]' : 'border-neutral-600';
@@ -692,19 +1045,29 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
             <h3 className="font-display text-base font-bold text-slate-900">
               {isPrograms
                 ? 'Print & Export Program List (A4 Portrait)'
-                : 'Print & Export Candidates List (2 Teams / Page)'}
+                : isProgramContestants
+                  ? 'Print Each Programme’s Contestants List (A4 Portrait)'
+                  : 'Print & Export Candidates List (2 Teams / Page)'}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               {isPrograms
                 ? 'Category-separated A4 Portrait PDF: Junior Category, Senior Category, and General Category — each on its own separate page.'
-                : 'Displays No., Chest No., and Candidate Name with 2 teams side-by-side vertically half-by-half per A4 page.'}
+                : isProgramContestants
+                  ? 'Shows every registered contestant per programme with Chest No., Candidate Name, Team Name, and Category / Section.'
+                  : 'Displays No., Chest No., and Candidate Name with 2 teams side-by-side vertically half-by-half per A4 page.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={isExporting || itemCount === 0}
-              onClick={isPrograms ? handleDownloadProgramsPdf : handleDownloadMembersPdf}
+              onClick={
+                isPrograms
+                  ? handleDownloadProgramsPdf
+                  : isProgramContestants
+                    ? handleDownloadProgramContestantsPdf
+                    : handleDownloadMembersPdf
+              }
               className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold text-white transition-colors cursor-pointer disabled:opacity-40 ${
                 isCrimson ? 'bg-[#B00000] hover:bg-[#8E0000]' : 'bg-slate-900 hover:bg-black'
               }`}
@@ -715,7 +1078,9 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                   ? 'Generating PDF...'
                   : isPrograms
                     ? 'Download Program_list.pdf'
-                    : 'Download Candidates PDF'}
+                    : isProgramContestants
+                      ? 'Download Contestants PDF'
+                      : 'Download Candidates PDF'}
               </span>
             </button>
             <button
@@ -840,6 +1205,116 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                 />
                 <span>Show Quota</span>
               </label>
+            </div>
+          </div>
+        ) : isProgramContestants ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+              <div className="lg:col-span-2">
+                <label className="block text-xs font-medium text-slate-600 mb-1">Programme</label>
+                <select
+                  value={selectedContestantProgramId}
+                  onChange={(e) => setSelectedContestantProgramId(e.target.value)}
+                  className={`w-full ${INPUT_CLS}`}
+                >
+                  <option value="ALL">All Programmes ({sortedAllPrograms.length})</option>
+                  {sortedAllPrograms.map((p) => {
+                    const count = registrations.filter((r) => r.programId === p.id).length;
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — {p.section || 'General'} · {p.category} ({count})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Category / Section</label>
+                <select
+                  value={contestantSection}
+                  onChange={(e) => setContestantSection(e.target.value)}
+                  className={`w-full ${INPUT_CLS}`}
+                >
+                  <option value="ALL">All Categories</option>
+                  {orderedProgramSections.map((sec) => (
+                    <option key={sec} value={sec}>
+                      {formatSectionCategoryLabel(sec)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Team Filter</label>
+                <select
+                  value={contestantTeamId}
+                  onChange={(e) => setContestantTeamId(e.target.value)}
+                  className={`w-full ${INPUT_CLS}`}
+                >
+                  <option value="ALL">All Teams ({teams.length})</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Sort By</label>
+                <select
+                  value={contestantSort}
+                  onChange={(e) => setContestantSort(e.target.value as 'team' | 'chest' | 'name')}
+                  className={`w-full ${INPUT_CLS}`}
+                >
+                  <option value="team">Team Name</option>
+                  <option value="chest">Chest Number</option>
+                  <option value="name">Candidate Name</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1">
+              <select
+                value={contestantCategory}
+                onChange={(e) => setContestantCategory(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs text-slate-900 focus:border-cyan-600 focus:outline-none"
+              >
+                <option value="ALL">All Areas / Disciplines</option>
+                {settings.categories.map((c) => (
+                  <option key={c} value={c}>
+                    Area {c}
+                  </option>
+                ))}
+              </select>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={separatePagesByProgram}
+                  onChange={(e) => setSeparatePagesByProgram(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-slate-900"
+                />
+                <span>Separate A4 Page per Programme</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeEmptyPrograms}
+                  onChange={(e) => setIncludeEmptyPrograms(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-slate-900"
+                />
+                <span>Include empty programmes</span>
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeRemarksCol}
+                  onChange={(e) => setIncludeRemarksCol(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 accent-slate-900"
+                />
+                <span>Show Sign / Remarks column</span>
+              </label>
+              <span className="ml-auto text-xs font-mono-num text-slate-500">
+                {programContestantGroups.length} {programContestantGroups.length === 1 ? 'programme' : 'programmes'} · {totalContestantEntries} {totalContestantEntries === 1 ? 'entry' : 'entries'}
+              </span>
             </div>
           </div>
         ) : (
@@ -1060,6 +1535,139 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
             );
           })}
         </div>
+      ) : isProgramContestants && separatePagesByProgram && itemCount > 0 ? (
+        <div className="flex flex-col items-center gap-8 print:block print:gap-0">
+          {programContestantGroups.map((group, gIdx) => {
+            const isLastSheet = gIdx === programContestantGroups.length - 1;
+            return (
+              <article
+                key={group.program.id}
+                aria-label={`A4 Portrait Contestants List — ${group.program.name}`}
+                className={`print-only-sheet ${isCrimson ? 'print-preserve-color ' : ''}${
+                  gIdx > 0 ? 'print-page-break ' : ''
+                }relative w-full max-w-[794px] bg-white shadow-xl border border-slate-300 px-5 py-8 sm:px-8 sm:py-10 print:shadow-none print:border-0 print:px-3 print:py-4 font-serif`}
+              >
+                <span className="no-print absolute top-3 right-4 font-sans text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Page {gIdx + 1} of {programContestantGroups.length} · {group.code}
+                </span>
+
+                <div className="space-y-6">
+                  <header className="text-center space-y-1">
+                    <h1 className={`font-anek-malayalam text-4xl sm:text-5xl font-extrabold uppercase tracking-wide leading-tight ${accentText}`}>
+                      {festHeading.trim() || settings.festName}
+                    </h1>
+                    {(festMotto.trim() || settings.tagline) && (
+                      <h2 className={`font-anek-malayalam text-xs sm:text-sm font-semibold uppercase tracking-widest leading-snug max-w-2xl mx-auto ${accentText}`}>
+                        {festMotto.trim() || settings.tagline}
+                      </h2>
+                    )}
+                    {docLabel.trim() && (
+                      <p className={`font-anek-malayalam text-lg sm:text-xl font-bold uppercase tracking-wide leading-snug pt-1 ${accentText}`}>
+                        {docLabel.trim()}
+                      </p>
+                    )}
+                  </header>
+
+                  <section className="space-y-3">
+                    <div className="flex flex-col items-center gap-1.5">
+                      <span
+                        className={`inline-block rounded-full border ${accentBorder} px-7 py-1 text-sm sm:text-base font-semibold uppercase text-center ${accentText}`}
+                      >
+                        {group.program.name}
+                      </span>
+                      <p className="text-[11.5px] italic text-neutral-700 text-center">
+                        Code: <span className="font-semibold not-italic">{group.code}</span> · Category:{' '}
+                        <span className="font-semibold not-italic">{group.sectionLabel} (Area {group.program.category})</span> · Format:{' '}
+                        <span className="font-semibold not-italic">{group.program.itemType}</span> · Entries:{' '}
+                        <span className="font-semibold not-italic">
+                          {group.entries.length} ({group.totalIndividuals} {group.totalIndividuals === 1 ? 'Candidate' : 'Candidates'})
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table
+                        className={`w-full border-collapse border-2 ${accentBorder} text-xs text-neutral-900`}
+                      >
+                        <thead>
+                          <tr className={`${headerBg} text-white font-bold`}>
+                            <th className="py-2.5 px-2 text-center w-[7%]">No.</th>
+                            <th className="py-2.5 px-2 text-center w-[14%]">Chest No.</th>
+                            <th className="py-2.5 px-2.5 text-center">Candidate Name(s)</th>
+                            <th className="py-2.5 px-2 text-center w-[20%]">Team Name</th>
+                            <th className="py-2.5 px-2 text-center w-[16%]">Category</th>
+                            {includeRemarksCol && (
+                              <th className="py-2.5 px-2 text-center w-[15%]">Sign / Remarks</th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {group.entries.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={includeRemarksCol ? 6 : 5}
+                                className="px-3 py-6 text-center italic text-neutral-600"
+                              >
+                                No contestants registered yet for this programme.
+                              </td>
+                            </tr>
+                          ) : (
+                            group.entries.map((entry, idx) => {
+                              const isLast = idx === group.entries.length - 1;
+                              const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
+                              return (
+                                <tr key={entry.reg.id} className="print-break-inside-avoid bg-white">
+                                  <td className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
+                                    {String(idx + 1).padStart(2, '0')}
+                                  </td>
+                                  <td className={`py-2 px-2 text-center align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
+                                    {entry.reg.chestNumbers.map((ch, i) => (
+                                      <div key={`${entry.reg.id}-ch-${i}`} className="font-mono text-[11px] leading-snug">
+                                        {ch}
+                                      </div>
+                                    ))}
+                                  </td>
+                                  <td className={`py-2 px-2.5 text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
+                                    {entry.reg.candidateNames.map((nm, i) => (
+                                      <div key={`${entry.reg.id}-nm-${i}`} className="leading-snug">
+                                        {nm}
+                                      </div>
+                                    ))}
+                                  </td>
+                                  <td className={`py-2 px-2 text-center align-middle uppercase font-semibold text-[11px] border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
+                                    {entry.teamName}
+                                    <span className="block font-normal text-[10px] text-neutral-600">
+                                      ({entry.teamCode})
+                                    </span>
+                                  </td>
+                                  <td className={`py-2 px-2 text-center align-middle uppercase text-[11px] ${includeRemarksCol ? `border-r border-dashed ${dashedBorder} ` : ''}${rowBorderB}`}>
+                                    {entry.categoryLabel}
+                                  </td>
+                                  {includeRemarksCol && <td className={`py-2 px-2 ${rowBorderB}`} />}
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  {includeSignatures && isLastSheet && (
+                    <div className="print-break-inside-avoid pt-10 grid grid-cols-3 gap-6 text-center">
+                      {['Stage Manager', 'Chief Judge', 'Programme Convener'].map((roleTitle) => (
+                        <div key={roleTitle} className="space-y-1.5">
+                          <div className={`h-6 border-b ${accentBorder}`} />
+                          <p className={`text-[10px] font-bold uppercase tracking-[0.12em] ${accentText}`}>{roleTitle}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
       ) : (
         <div className="flex justify-center">
           <article
@@ -1186,6 +1794,93 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                       );
                     })}
                   </div>
+                ) : isProgramContestants ? (
+                  <div className="space-y-8">
+                    {programContestantGroups.map((group) => (
+                      <section key={group.program.id} className="space-y-3 print-break-inside-avoid">
+                        <div className="flex flex-col items-center gap-1">
+                          <span
+                            className={`inline-block rounded-full border ${accentBorder} px-6 py-0.5 text-sm font-semibold uppercase text-center ${accentText}`}
+                          >
+                            {group.program.name}
+                          </span>
+                          <p className="text-[11px] italic text-neutral-700 text-center">
+                            Code: <span className="font-semibold not-italic">{group.code}</span> · Category:{' '}
+                            <span className="font-semibold not-italic">{group.sectionLabel} (Area {group.program.category})</span> · Format:{' '}
+                            <span className="font-semibold not-italic">{group.program.itemType}</span> · Entries:{' '}
+                            <span className="font-semibold not-italic">
+                              {group.entries.length} ({group.totalIndividuals} {group.totalIndividuals === 1 ? 'Candidate' : 'Candidates'})
+                            </span>
+                          </p>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                          <table className={`w-full border-collapse border-2 ${accentBorder} text-xs text-neutral-900`}>
+                            <thead>
+                              <tr className={`${headerBg} text-white font-bold`}>
+                                <th className="py-2 px-2 text-center w-[7%]">No.</th>
+                                <th className="py-2 px-2 text-center w-[14%]">Chest No.</th>
+                                <th className="py-2 px-2.5 text-center">Candidate Name(s)</th>
+                                <th className="py-2 px-2 text-center w-[20%]">Team Name</th>
+                                <th className="py-2 px-2 text-center w-[16%]">Category</th>
+                                {includeRemarksCol && (
+                                  <th className="py-2 px-2 text-center w-[15%]">Sign / Remarks</th>
+                                )}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {group.entries.length === 0 ? (
+                                <tr>
+                                  <td
+                                    colSpan={includeRemarksCol ? 6 : 5}
+                                    className="px-3 py-5 text-center italic text-neutral-600"
+                                  >
+                                    No contestants registered yet for this programme.
+                                  </td>
+                                </tr>
+                              ) : (
+                                group.entries.map((entry, idx) => {
+                                  const isLast = idx === group.entries.length - 1;
+                                  const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
+                                  return (
+                                    <tr key={entry.reg.id} className="print-break-inside-avoid bg-white">
+                                      <td className={`py-1.5 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
+                                        {String(idx + 1).padStart(2, '0')}
+                                      </td>
+                                      <td className={`py-1.5 px-2 text-center align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
+                                        {entry.reg.chestNumbers.map((ch, i) => (
+                                          <div key={`${entry.reg.id}-ch-${i}`} className="font-mono text-[11px] leading-snug">
+                                            {ch}
+                                          </div>
+                                        ))}
+                                      </td>
+                                      <td className={`py-1.5 px-2.5 text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
+                                        {entry.reg.candidateNames.map((nm, i) => (
+                                          <div key={`${entry.reg.id}-nm-${i}`} className="leading-snug">
+                                            {nm}
+                                          </div>
+                                        ))}
+                                      </td>
+                                      <td className={`py-1.5 px-2 text-center align-middle uppercase font-semibold text-[11px] border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
+                                        {entry.teamName}
+                                        <span className="block font-normal text-[10px] text-neutral-600">
+                                          ({entry.teamCode})
+                                        </span>
+                                      </td>
+                                      <td className={`py-1.5 px-2 text-center align-middle uppercase text-[11px] ${includeRemarksCol ? `border-r border-dashed ${dashedBorder} ` : ''}${rowBorderB}`}>
+                                        {entry.categoryLabel}
+                                      </td>
+                                      {includeRemarksCol && <td className={`py-1.5 px-2 ${rowBorderB}`} />}
+                                    </tr>
+                                  );
+                                })
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                      </section>
+                    ))}
+                  </div>
                 ) : (
                   <div className="space-y-8">
                     {teamPairs.map((pair, pairIdx) => (
@@ -1265,7 +1960,9 @@ export function AdminPrintLists({ mode }: AdminPrintListsProps) {
                   <div className="print-break-inside-avoid pt-10 grid grid-cols-3 gap-6 text-center">
                     {(isPrograms
                       ? ['Programme Convener', 'Festival Director', 'Principal / Chair']
-                      : ['Team Captain / Leader', 'Roster Verifier', 'Festival Director']
+                      : isProgramContestants
+                        ? ['Stage Manager', 'Chief Judge', 'Programme Convener']
+                        : ['Team Captain / Leader', 'Roster Verifier', 'Festival Director']
                     ).map((roleTitle) => (
                       <div key={roleTitle} className="space-y-1.5">
                         <div className={`h-6 border-b ${accentBorder}`} />

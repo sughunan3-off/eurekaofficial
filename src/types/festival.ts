@@ -42,6 +42,7 @@ export interface FestSettings {
   festName: string;
   logoUrl?: string;
   tagline: string;
+  festivalTheme?: string;
   dates: string;
   eventStartIso: string;
   venue: string;

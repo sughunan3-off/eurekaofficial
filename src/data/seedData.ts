@@ -26,6 +26,7 @@ export const DEFAULT_SETTINGS: FestSettings = {
   festName: 'EUREKA',
   logoUrl: '',
   tagline: 'Exploring the extraordinary in ordinary.',
+  festivalTheme: '',
   dates: 'December 18–20, 2026',
   eventStartIso: '2026-12-18T09:00:00+05:30',
   venue: 'C.V. Raman Auditorium & Central Science Quad',
