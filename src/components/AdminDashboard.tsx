@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   Tag,
   Trash2,
+  Trophy,
   Upload,
   UserCheck,
   Users,
@@ -34,6 +35,7 @@ import { AdminResultsPrintSheet } from './AdminResultsPrintSheet';
 import { AdminScheduleManager } from './AdminScheduleManager';
 import { AdminPrintLists } from './AdminPrintLists';
 import { AdminContestantsManager } from './AdminContestantsManager';
+import { AdminStandingsPrint } from './AdminStandingsPrint';
 import type {
   CandidateSection,
   GalleryCategory,
@@ -142,7 +144,7 @@ export function AdminDashboard() {
   const { notify } = useToast();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
-  const [resultsSubTab, setResultsSubTab] = useState<'adjudicate' | 'print'>('adjudicate');
+  const [resultsSubTab, setResultsSubTab] = useState<'adjudicate' | 'print' | 'standings'>('adjudicate');
   const [teamsSubTab, setTeamsSubTab] = useState<'manage' | 'print'>('manage');
   const [programsSubTab, setProgramsSubTab] = useState<'manage' | 'print'>('manage');
   const [togglingVisibility, setTogglingVisibility] = useState<'hidePublicDashboard' | 'hidePublicResults' | null>(null);
@@ -890,6 +892,16 @@ export function AdminDashboard() {
                       className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm font-medium text-slate-800 hover:border-cyan-500 hover:bg-cyan-50/40 transition-colors cursor-pointer"
                     >
                       Print B&amp;W Results PDF
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResultsSubTab('standings');
+                        setActiveTab('results');
+                      }}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-left text-sm font-medium text-slate-800 hover:border-cyan-500 hover:bg-cyan-50/40 transition-colors cursor-pointer"
+                    >
+                      Print Toppers &amp; Leaderboard
                     </button>
                     <button
                       type="button"
@@ -2230,11 +2242,11 @@ export function AdminDashboard() {
                     Results Manager &amp; Automated Point Engine
                   </h2>
                   <p className="text-sm text-slate-500 mt-1">
-                    Adjudicate live results or export selected program sheets as a monochrome A4 portrait PDF.
+                    Adjudicate live results, print program sheets, or export current category toppers and team leaderboards.
                   </p>
                 </div>
 
-                <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-1 shadow-xs w-fit shrink-0">
+                <div className="inline-flex flex-wrap items-center rounded-lg border border-slate-200 bg-white p-1 shadow-xs w-fit shrink-0">
                   <button
                     type="button"
                     onClick={() => setResultsSubTab('adjudicate')}
@@ -2257,12 +2269,30 @@ export function AdminDashboard() {
                     }`}
                   >
                     <Printer className="h-3.5 w-3.5" />
-                    <span>Print / B&amp;W A4 PDF</span>
+                    <span>Print Results PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setResultsSubTab('standings')}
+                    className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      resultsSubTab === 'standings'
+                        ? 'bg-[#B00000] text-white font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Trophy className="h-3.5 w-3.5" />
+                    <span>Toppers &amp; Leaderboard PDF</span>
                   </button>
                 </div>
               </div>
 
-              {resultsSubTab === 'adjudicate' ? <AdminResultsEngine /> : <AdminResultsPrintSheet />}
+              {resultsSubTab === 'adjudicate' ? (
+                <AdminResultsEngine />
+              ) : resultsSubTab === 'print' ? (
+                <AdminResultsPrintSheet />
+              ) : (
+                <AdminStandingsPrint />
+              )}
             </div>
           )}
 
