@@ -841,9 +841,7 @@ export async function downloadProgrammeCertificatePdf(data: CertificateData): Pr
 
   const pSeg2 = ' at the';
   const progFieldW = Math.max(680, lineW - ctx.measureText(pSeg1).width - ctx.measureText(pSeg2).width);
-  const progValue = data.category
-    ? `${data.programName.trim()} (${data.category})`
-    : data.programName.trim();
+  const progValue = data.programName.trim();
 
   drawDottedField(ctx, curX2, line2Y, progFieldW, progValue, valueFont);
   curX2 += progFieldW;

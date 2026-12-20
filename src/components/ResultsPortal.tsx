@@ -459,8 +459,10 @@ export function ResultsPortal() {
       grade: string;
       points: number;
       isScored: boolean;
+      resultPublished: boolean;
     }
 
+    const resultByProgramId = new Map(results.map((r) => [r.programId, r]));
     const participationsByCandidate = new Map<string, ParticipationItem[]>();
 
     for (const res of results) {
@@ -481,42 +483,59 @@ export function ResultsPortal() {
             position: entry.position,
             grade: entry.grade,
             points: entry.totalPoints,
-            isScored: true,
+            isScored: entry.totalPoints > 0,
+            resultPublished: true,
           });
           participationsByCandidate.set(cid, list);
         }
       }
     }
 
-    // Also include registered programmes awaiting results
+    // Also include all registered programmes (published with no points, or awaiting results)
     for (const reg of registrations) {
+      const publishedRes = resultByProgramId.get(reg.programId);
       const prog = programMap.get(reg.programId);
-      if (!prog) continue;
+      if (!prog && !publishedRes) continue;
+      const dateStr =
+        publishedRes && publishedRes.updatedAt && /^\d{4}-\d{2}-\d{2}/.test(publishedRes.updatedAt)
+          ? publishedRes.updatedAt.slice(0, 10)
+          : prog?.scheduleTime || publishedRes?.itemType || prog?.itemType || '';
+
       for (const cid of reg.candidateIds) {
         const list = participationsByCandidate.get(cid) || [];
         if (list.some((item) => item.programId === reg.programId)) continue;
         list.push({
-          programId: prog.id,
-          programName: prog.name,
-          category: prog.category,
-          itemType: prog.itemType,
-          dateLabel: prog.scheduleTime || prog.itemType,
+          programId: publishedRes?.programId || prog!.id,
+          programName: publishedRes?.programName || prog!.name,
+          category: publishedRes?.category || prog!.category,
+          itemType: publishedRes?.itemType || prog!.itemType,
+          dateLabel: dateStr,
           position: 0,
           grade: 'None',
           points: 0,
           isScored: false,
+          resultPublished: Boolean(publishedRes),
         });
         participationsByCandidate.set(cid, list);
       }
     }
 
+    const getSortBucket = (item: ParticipationItem): number => {
+      if (item.resultPublished && item.points > 0) return 2;
+      if (item.resultPublished) return 1;
+      return 0;
+    };
+
     const enriched = candidates.map((c) => {
       const team = teamMap.get(c.teamId);
       const standing = indivMap.get(c.id);
       const participations = (participationsByCandidate.get(c.id) || []).sort(
-        (a, b) => Number(b.isScored) - Number(a.isScored) || b.points - a.points || a.programName.localeCompare(b.programName)
+        (a, b) =>
+          getSortBucket(b) - getSortBucket(a) ||
+          b.points - a.points ||
+          a.programName.localeCompare(b.programName)
       );
-      const scored = participations.filter((p) => p.isScored);
+      const scored = participations.filter((p) => p.resultPublished && p.points > 0);
       const totalPoints = scored.reduce((sum, p) => sum + p.points, 0);
       const wins = scored.filter((p) => p.position === 1).length;
       const avgScore = scored.length > 0 ? Math.round(totalPoints / scored.length) : 0;
@@ -1497,10 +1516,12 @@ export function ResultsPortal() {
                       Programmes Participated
                     </h3>
                   </div>
-                  {activeCandidateProfile.participations.length > 0 && (
+                  {activeCandidateProfile.participations.some(
+                    (p) => p.resultPublished && p.points > 0
+                  ) && (
                     <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500">
                       <Download className="h-3.5 w-3.5 text-[#DC1E1E]" />
-                      Click any programme card to download its Certificate of Merit
+                      Hover a scored programme to download its certificate
                     </span>
                   )}
                 </div>
@@ -1510,45 +1531,54 @@ export function ResultsPortal() {
                     {activeCandidateProfile.participations.map((item, idx) => {
                       const certKey = `${activeCandidateProfile.candidate.id}-${item.programId}-${idx}`;
                       const isDownloading = downloadingCertKey === certKey;
+                      const canDownloadCert = item.resultPublished && item.points > 0;
+
+                      const handleDownloadCertificate = async () => {
+                        if (!canDownloadCert || downloadingCertKey) return;
+                        setDownloadingCertKey(certKey);
+                        try {
+                          await downloadProgrammeCertificatePdf({
+                            festName: settings.certFestName?.trim() || settings.festName,
+                            festMotto: settings.certMotto?.trim() || settings.tagline,
+                            festLogoUrl: settings.certLogoUrl?.trim() || settings.logoUrl,
+                            festDates: settings.certDates?.trim() || settings.dates,
+                            festVenue: settings.certVenue?.trim() || settings.venue,
+                            certTitle: settings.certTitle?.trim() || 'CERTIFICATE OF MERIT',
+                            certOrganizer: settings.certOrganizer?.trim() || '',
+                            sealText: settings.certSealText?.trim() || '',
+                            signatureLabel:
+                              settings.certSignatureLabel?.trim() || 'Controller of the Fest',
+                            candidateName: activeCandidateProfile.candidate.name,
+                            chestNumber: activeCandidateProfile.candidate.chestNumber,
+                            teamName: activeCandidateProfile.teamName,
+                            section: activeCandidateProfile.candidate.section,
+                            programName: item.programName,
+                            category: item.category,
+                            position: item.position,
+                            grade: item.grade,
+                            points: item.points,
+                            dateLabel: item.dateLabel,
+                          });
+                        } finally {
+                          setDownloadingCertKey(null);
+                        }
+                      };
+
                       return (
-                        <button
+                        <div
                           key={certKey}
-                          type="button"
-                          disabled={isDownloading}
-                          title="Click to download colorful Certificate of Merit PDF"
-                          onClick={async () => {
-                            if (downloadingCertKey) return;
-                            setDownloadingCertKey(certKey);
-                            try {
-                              await downloadProgrammeCertificatePdf({
-                                festName: settings.certFestName?.trim() || settings.festName,
-                                festMotto: settings.certMotto?.trim() || settings.tagline,
-                                festLogoUrl: settings.certLogoUrl?.trim() || settings.logoUrl,
-                                festDates: settings.certDates?.trim() || settings.dates,
-                                festVenue: settings.certVenue?.trim() || settings.venue,
-                                certTitle: settings.certTitle?.trim() || 'CERTIFICATE OF MERIT',
-                                certOrganizer: settings.certOrganizer?.trim() || '',
-                                sealText: settings.certSealText?.trim() || '',
-                                signatureLabel: settings.certSignatureLabel?.trim() || 'Controller of the Fest',
-                                candidateName: activeCandidateProfile.candidate.name,
-                                chestNumber: activeCandidateProfile.candidate.chestNumber,
-                                teamName: activeCandidateProfile.teamName,
-                                section: activeCandidateProfile.candidate.section,
-                                programName: item.programName,
-                                category: item.category,
-                                position: item.position,
-                                grade: item.grade,
-                                points: item.points,
-                                dateLabel: item.dateLabel,
-                              });
-                            } finally {
-                              setDownloadingCertKey(null);
-                            }
-                          }}
-                          className="group w-full text-left flex items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-xs hover:border-red-300 hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer disabled:opacity-70"
+                          className={`group relative overflow-hidden flex items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-xs transition-all duration-200 ${
+                            canDownloadCert
+                              ? 'hover:border-red-200 hover:shadow-md hover:-translate-y-0.5'
+                              : ''
+                          }`}
                         >
                           <div className="min-w-0">
-                            <h4 className="font-display text-sm sm:text-base font-bold text-slate-900 group-hover:text-[#DC1E1E] transition-colors truncate">
+                            <h4
+                              className={`font-display text-sm sm:text-base font-bold text-slate-900 truncate transition-colors ${
+                                canDownloadCert ? 'group-hover:text-[#DC1E1E]' : ''
+                              }`}
+                            >
                               {item.programName}
                             </h4>
                             <p className="mt-1 text-xs text-slate-500 truncate">
@@ -1556,80 +1586,105 @@ export function ResultsPortal() {
                               <span className="mx-1.5">•</span>
                               {item.dateLabel}
                             </p>
-                            <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-red-600/85 group-hover:text-red-700">
-                              {isDownloading ? (
-                                <>
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                  Preparing Certificate...
-                                </>
-                              ) : (
-                                <>
-                                  <Download className="h-3 w-3" />
-                                  Download Certificate of Merit
-                                </>
-                              )}
-                            </span>
                           </div>
 
                           <div className="flex items-center gap-4 shrink-0">
-                            {/* Rank & Grade Mini Column */}
-                            <div className="flex flex-col items-center gap-1.5 min-w-[44px]">
-                              {item.position === 1 ? (
-                                <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-900">
-                                  <Crown className="h-3.5 w-3.5 text-amber-500" />
-                                  #1
-                                </span>
-                              ) : item.position === 2 ? (
-                                <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700">
-                                  <Medal className="h-3.5 w-3.5 text-slate-400" />
-                                  #2
-                                </span>
-                              ) : item.position === 3 ? (
-                                <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700">
-                                  <Medal className="h-3.5 w-3.5 text-orange-500" />
-                                  #3
-                                </span>
-                              ) : !item.isScored ? (
-                                <span className="text-[11px] font-medium text-slate-400">Upcoming</span>
-                              ) : (
-                                <span className="text-[11px] font-medium text-slate-500">Scored</span>
-                              )}
+                            {canDownloadCert ? (
+                              <>
+                                {/* Rank & Grade Mini Column */}
+                                <div className="flex flex-col items-center gap-1.5 min-w-[44px]">
+                                  {item.position === 1 ? (
+                                    <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-900">
+                                      <Crown className="h-3.5 w-3.5 text-amber-500" />
+                                      #1
+                                    </span>
+                                  ) : item.position === 2 ? (
+                                    <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700">
+                                      <Medal className="h-3.5 w-3.5 text-slate-400" />
+                                      #2
+                                    </span>
+                                  ) : item.position === 3 ? (
+                                    <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700">
+                                      <Medal className="h-3.5 w-3.5 text-orange-500" />
+                                      #3
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] font-medium text-slate-500">
+                                      Scored
+                                    </span>
+                                  )}
 
-                              {item.grade !== 'None' && (
-                                <span
-                                  className={`inline-flex items-center justify-center rounded-md border px-2 py-0.5 text-[11px] font-bold leading-none ${
-                                    item.grade === 'A'
-                                      ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                                      : item.grade === 'B'
-                                      ? 'border-sky-200 bg-sky-50 text-sky-700'
-                                      : 'border-amber-200 bg-amber-50 text-amber-700'
-                                  }`}
-                                >
-                                  {item.grade}
-                                </span>
-                              )}
-                            </div>
+                                  {item.grade !== 'None' && (
+                                    <span
+                                      className={`inline-flex items-center justify-center rounded-md border px-2 py-0.5 text-[11px] font-bold leading-none ${
+                                        item.grade === 'A'
+                                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                          : item.grade === 'B'
+                                          ? 'border-sky-200 bg-sky-50 text-sky-700'
+                                          : 'border-amber-200 bg-amber-50 text-amber-700'
+                                      }`}
+                                    >
+                                      {item.grade}
+                                    </span>
+                                  )}
+                                </div>
 
-                            {/* Points Mini Column */}
-                            <div className="text-right min-w-[48px]">
-                              {item.isScored ? (
-                                <>
+                                {/* Points Mini Column */}
+                                <div className="text-right min-w-[48px]">
                                   <div className="font-mono-num text-base sm:text-lg font-bold text-[#DC1E1E] leading-tight">
                                     {item.points}
                                   </div>
                                   <div className="text-[11px] text-slate-400">points</div>
-                                </>
-                              ) : (
-                                <>
-                                  <div className="font-mono-num text-sm font-semibold text-slate-400 leading-tight">
-                                    —
-                                  </div>
-                                  <div className="text-[11px] text-slate-400">pending</div>
-                                </>
-                              )}
-                            </div>
+                                </div>
+                              </>
+                            ) : item.resultPublished ? (
+                              <div className="text-right min-w-[72px]">
+                                <div className="text-xs sm:text-sm font-semibold text-slate-500">
+                                  No points
+                                </div>
+                                <div className="text-[11px] text-slate-400">published</div>
+                              </div>
+                            ) : (
+                              <div className="text-right min-w-[72px]">
+                                <div className="font-mono-num text-sm font-semibold text-slate-400 leading-tight">
+                                  —
+                                </div>
+                                <div className="text-[11px] text-slate-400">pending</div>
+                              </div>
+                            )}
                           </div>
-                        </button>
+
+                          {/* Hover-Revealed Download Button (Only when points are earned) */}
+                          {canDownloadCert && (
+                            <div
+                              className={`absolute inset-0 flex items-center justify-center bg-white/82 backdrop-blur-[2px] transition-all duration-200 ${
+                                isDownloading
+                                  ? 'opacity-100 pointer-events-auto'
+                                  : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                disabled={isDownloading}
+                                aria-label={`Download Certificate of Merit for ${item.programName}`}
+                                onClick={handleDownloadCertificate}
+                                className="inline-flex items-center gap-2 rounded-xl bg-[#DC1E1E] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-md shadow-red-500/20 hover:bg-red-700 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-70 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
+                              >
+                                {isDownloading ? (
+                                  <>
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    Preparing...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Download className="h-4 w-4" />
+                                    Download
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -1758,7 +1813,7 @@ export function ResultsPortal() {
                     ) : (
                       <div className="border-t border-slate-100 pt-3 text-xs text-slate-400">
                         {profile.participations.length > 0
-                          ? `${profile.participations.length} registered programme(s) · Click to view profile`
+                          ? `${profile.participations.length} participated programme(s) · Click to view profile`
                           : 'Registered participant · Click to view profile'}
                       </div>
                     )}
