@@ -199,8 +199,9 @@ export function ResultsPortal() {
   const [leaderboardTab, setLeaderboardTab] = useState<LeaderboardSubTab>('teams');
   const [indivDivision, setIndivDivision] = useState<IndividualDivision>('All');
 
-  // Tab 2: Section Leaderboard selected section
+  // Tab 2: Section Leaderboard selected section & mode
   const [selectedSectionTab, setSelectedSectionTab] = useState<string>('Senior');
+  const [sectionLeaderboardTab, setSectionLeaderboardTab] = useState<LeaderboardSubTab>('individuals');
 
   // Tab 3: Programmes filters
   const [categoryFilter, setCategoryFilter] = useState<ProgramCategory | 'All'>('All');
@@ -268,6 +269,23 @@ export function ResultsPortal() {
     [candidates, teams, results, selectedSectionTab]
   );
 
+  const sectionTeamStandings = useMemo(() => {
+    const targetSec = selectedSectionTab.trim().toLowerCase();
+    const progMap = new Map(programs.map((p) => [p.id, p]));
+    const candMap = new Map(candidates.map((c) => [c.id, c]));
+    const sectionResults = results.filter((res) => {
+      const progSec = progMap.get(res.programId)?.section;
+      const resolvedSec = progSec && progSec.trim()
+        ? progSec.trim()
+        : (res.entries[0]?.candidateIds[0] ? candMap.get(res.entries[0].candidateIds[0])?.section : '') || '';
+      return resolvedSec.trim().toLowerCase() === targetSec;
+    });
+    const sectionCandidates = candidates.filter(
+      (c) => c.section.trim().toLowerCase() === targetSec
+    );
+    return computeTeamStandings(teams, sectionCandidates, sectionResults);
+  }, [teams, candidates, programs, results, selectedSectionTab]);
+
   // Olympic Podium ordering: [2nd, 1st, 3rd]
   const podiumTeams = useMemo(() => {
     const top3 = teamStandings.slice(0, 3);
@@ -295,6 +313,15 @@ export function ResultsPortal() {
   }, [sectionStandings]);
 
   const otherSectionStandings = useMemo(() => sectionStandings.slice(3), [sectionStandings]);
+
+  const podiumSectionTeams = useMemo(() => {
+    const top3 = sectionTeamStandings.slice(0, 3);
+    if (top3.length < 2) return top3;
+    if (top3.length === 2) return [top3[1], top3[0]];
+    return [top3[1], top3[0], top3[2]];
+  }, [sectionTeamStandings]);
+
+  const otherSectionTeams = useMemo(() => sectionTeamStandings.slice(3), [sectionTeamStandings]);
 
   // Filtered Programmes enriched with stage, published date, podium winners, and participants
   const filteredProgramCards = useMemo(() => {
@@ -900,97 +927,190 @@ export function ResultsPortal() {
           )}
 
           {/* ========================================================= */}
-          {/* VIEW 2: SECTION LEADERBOARD (Section-wise toppers)        */}
+          {/* VIEW 2: SECTION LEADERBOARD (Section-wise teams & toppers)*/}
           {/* ========================================================= */}
           {activeSection === 'section-leaderboard' && (
             <div className="space-y-8">
-              <div className="flex flex-wrap items-center gap-6 border-b border-slate-200/80">
-                {sectionOptions.map((sec) => {
-                  const active = selectedSectionTab === sec;
-                  return (
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80">
+                <div className="flex flex-wrap items-center gap-6">
+                  {sectionOptions.map((sec) => {
+                    const active = selectedSectionTab === sec;
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() => setSelectedSectionTab(sec)}
+                        className={`relative pb-3 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                          active ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        {sec}
+                        {active && (
+                          <motion.span
+                            layoutId="results-section-underline"
+                            className="absolute inset-x-0 -bottom-[1px] h-[2.5px] rounded-full bg-[#DC1E1E]"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="inline-flex items-center gap-1 pb-2">
+                  {(
+                    [
+                      { id: 'teams', label: 'Team' },
+                      { id: 'individuals', label: 'Individual' },
+                    ] as { id: LeaderboardSubTab; label: string }[]
+                  ).map((mode) => (
                     <button
-                      key={sec}
+                      key={mode.id}
                       type="button"
-                      onClick={() => setSelectedSectionTab(sec)}
-                      className={`relative pb-3 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        active ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
+                      onClick={() => setSectionLeaderboardTab(mode.id)}
+                      className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        sectionLeaderboardTab === mode.id
+                          ? 'bg-[#DC1E1E] text-white'
+                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >
-                      {sec}
-                      {active && (
-                        <motion.span
-                          layoutId="results-section-underline"
-                          className="absolute inset-x-0 -bottom-[1px] h-[2.5px] rounded-full bg-[#DC1E1E]"
-                        />
-                      )}
+                      {mode.label}
                     </button>
-                  );
-                })}
-              </div>
-
-              {podiumSection.length > 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2 items-center">
-                  {podiumSection.map((row) => (
-                    <PodiumIndividualCard
-                      key={row.candidate.id}
-                      row={row}
-                      isFirst={row.rank === 1}
-                      onSelect={(cid) => openCandidateProfile(cid, 'section-leaderboard')}
-                    />
                   ))}
                 </div>
-              ) : (
-                <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
-                  No individual results recorded in the {selectedSectionTab} section yet.
+              </div>
+
+              {sectionLeaderboardTab === 'teams' ? (
+                <div className="space-y-9">
+                  {podiumSectionTeams.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2 items-center">
+                      {podiumSectionTeams.map((row) => (
+                        <PodiumTeamCard
+                          key={`${selectedSectionTab}-${row.team.id}`}
+                          row={row}
+                          isFirst={row.rank === 1}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+                      No team results recorded in the {selectedSectionTab} section yet.
+                    </div>
+                  )}
+
+                  {otherSectionTeams.length > 0 && (
+                    <div className="space-y-4">
+                      <h2 className="font-display text-base font-bold text-slate-900">
+                        Other {selectedSectionTab} Teams
+                      </h2>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {otherSectionTeams.map((row) => (
+                          <div
+                            key={`${selectedSectionTab}-${row.team.id}`}
+                            className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-2xs hover:shadow-sm transition-shadow"
+                          >
+                            <div className="flex items-center gap-4 min-w-0">
+                              <div className="flex flex-col items-start gap-1.5 shrink-0">
+                                <span className="text-[11px] font-medium text-slate-500 font-mono-num">
+                                  Rank #{row.rank}
+                                </span>
+                                <TeamAvatar
+                                  code={row.team.code}
+                                  accentColor={row.team.accentColor}
+                                  size="sm"
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <h3 className="font-display text-sm sm:text-base font-bold text-slate-900 truncate">
+                                  {row.team.name}
+                                </h3>
+                                <p className="mt-0.5 text-xs text-slate-500 truncate">
+                                  House {row.team.code} · {row.candidateCount} {selectedSectionTab} members
+                                </p>
+                                <p className="mt-1 text-[11px] text-slate-400 font-mono-num">
+                                  Ind {row.individualPoints} · Grp {row.groupPoints} · {row.goldCount} 1st
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0">
+                              <span className="font-mono-num text-lg sm:text-xl font-bold text-slate-900">
+                                {row.totalPoints.toLocaleString()}
+                              </span>
+                              <span className="ml-1 text-xs text-slate-500">Points</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
+              ) : (
+                <div className="space-y-9">
+                  {podiumSection.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2 items-center">
+                      {podiumSection.map((row) => (
+                        <PodiumIndividualCard
+                          key={row.candidate.id}
+                          row={row}
+                          isFirst={row.rank === 1}
+                          onSelect={(cid) => openCandidateProfile(cid, 'section-leaderboard')}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+                      No individual results recorded in the {selectedSectionTab} section yet.
+                    </div>
+                  )}
 
-              {otherSectionStandings.length > 0 && (
-                <div className="space-y-4">
-                  <h2 className="font-display text-base font-bold text-slate-900">
-                    Other {selectedSectionTab} Performers
-                  </h2>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {otherSectionStandings.map((row) => (
-                      <button
-                        key={row.candidate.id}
-                        type="button"
-                        onClick={() => openCandidateProfile(row.candidate.id, 'section-leaderboard')}
-                        className="flex w-full text-left items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-2xs hover:shadow-sm hover:border-red-200 transition-all cursor-pointer"
-                      >
-                        <div className="flex items-center gap-4 min-w-0">
-                          <div className="flex flex-col items-start gap-1.5 shrink-0">
-                            <span className="text-[11px] font-medium text-slate-500 font-mono-num">
-                              Rank #{row.rank}
-                            </span>
-                            <TeamAvatar
-                              code={getInitials(row.candidate.name)}
-                              accentColor={row.teamAccent}
-                              size="sm"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <h3 className="font-display text-sm sm:text-base font-bold text-slate-900 truncate">
-                              {row.candidate.name}
-                            </h3>
-                            <p className="mt-0.5 text-xs text-slate-500 truncate">
-                              {row.candidate.chestNumber} · {row.teamName}
-                            </p>
-                            <p className="mt-1 text-[11px] text-slate-400 font-mono-num">
-                              {row.firstPlaces} Firsts · {row.gradeACount} Grade A · {row.eventCount} events
-                            </p>
-                          </div>
-                        </div>
+                  {otherSectionStandings.length > 0 && (
+                    <div className="space-y-4">
+                      <h2 className="font-display text-base font-bold text-slate-900">
+                        Other {selectedSectionTab} Performers
+                      </h2>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {otherSectionStandings.map((row) => (
+                          <button
+                            key={row.candidate.id}
+                            type="button"
+                            onClick={() => openCandidateProfile(row.candidate.id, 'section-leaderboard')}
+                            className="flex w-full text-left items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-2xs hover:shadow-sm hover:border-red-200 transition-all cursor-pointer"
+                          >
+                            <div className="flex items-center gap-4 min-w-0">
+                              <div className="flex flex-col items-start gap-1.5 shrink-0">
+                                <span className="text-[11px] font-medium text-slate-500 font-mono-num">
+                                  Rank #{row.rank}
+                                </span>
+                                <TeamAvatar
+                                  code={getInitials(row.candidate.name)}
+                                  accentColor={row.teamAccent}
+                                  size="sm"
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <h3 className="font-display text-sm sm:text-base font-bold text-slate-900 truncate">
+                                  {row.candidate.name}
+                                </h3>
+                                <p className="mt-0.5 text-xs text-slate-500 truncate">
+                                  {row.candidate.chestNumber} · {row.teamName}
+                                </p>
+                                <p className="mt-1 text-[11px] text-slate-400 font-mono-num">
+                                  {row.firstPlaces} Firsts · {row.gradeACount} Grade A · {row.eventCount} events
+                                </p>
+                              </div>
+                            </div>
 
-                        <div className="text-right shrink-0">
-                          <span className="font-mono-num text-lg sm:text-xl font-bold text-slate-900">
-                            {row.totalIndividualPoints.toLocaleString()}
-                          </span>
-                          <span className="ml-1 text-xs text-slate-500">Points</span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
+                            <div className="text-right shrink-0">
+                              <span className="font-mono-num text-lg sm:text-xl font-bold text-slate-900">
+                                {row.totalIndividualPoints.toLocaleString()}
+                              </span>
+                              <span className="ml-1 text-xs text-slate-500">Points</span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
