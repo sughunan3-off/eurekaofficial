@@ -1,20 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowLeft,
   Award,
-  BarChart3,
   BookOpen,
   Calendar,
   Crown,
   Download,
+  Hash,
   Layers,
+  LayoutGrid,
   Loader2,
   MapPin,
   Medal,
   Printer,
   Search,
-  Star,
   Tag,
   Target,
   TrendingUp,
@@ -28,10 +28,8 @@ import {
   computeTeamStandings,
 } from '../lib/scoring';
 import type {
-  IndividualStanding,
   ItemType,
   ProgramCategory,
-  TeamStanding,
 } from '../types/festival';
 
 type ResultsNavSection = 'leaderboard' | 'section-leaderboard' | 'programmes' | 'profiles';
@@ -45,144 +43,214 @@ function getInitials(label: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-function rankBadgeStyle(rank: number): { label: string; cls: string } {
+function getPodiumBarMeta(rank: number): {
+  label: string;
+  barCls: string;
+  hoverRingCls: string;
+  hoverGlowCls: string;
+  heightCls: string;
+  delay: number;
+  duration: number;
+} {
   if (rank === 1) {
     return {
       label: '1st',
-      cls: 'bg-amber-400 text-slate-950 shadow-sm shadow-amber-500/30',
+      barCls: 'bg-[#F5B000]',
+      hoverRingCls: 'group-hover:border-amber-300 group-hover:ring-4 group-hover:ring-amber-200/60',
+      hoverGlowCls: 'group-hover:shadow-xl group-hover:shadow-amber-500/35',
+      heightCls: 'h-[128px] sm:h-[146px]',
+      delay: 0.28,
+      duration: 0.62,
     };
   }
   if (rank === 2) {
     return {
       label: '2nd',
-      cls: 'bg-slate-300 text-slate-900 shadow-sm',
+      barCls: 'bg-[#C5CED8]',
+      hoverRingCls: 'group-hover:border-slate-300 group-hover:ring-4 group-hover:ring-slate-200/70',
+      hoverGlowCls: 'group-hover:shadow-xl group-hover:shadow-slate-400/40',
+      heightCls: 'h-[98px] sm:h-[112px]',
+      delay: 0.16,
+      duration: 0.56,
     };
   }
   return {
     label: '3rd',
-    cls: 'bg-orange-500 text-white shadow-sm shadow-orange-500/25',
+    barCls: 'bg-[#C46B30]',
+    hoverRingCls: 'group-hover:border-orange-300 group-hover:ring-4 group-hover:ring-orange-200/60',
+    hoverGlowCls: 'group-hover:shadow-xl group-hover:shadow-orange-700/35',
+    heightCls: 'h-[78px] sm:h-[90px]',
+    delay: 0.06,
+    duration: 0.52,
   };
 }
 
-function TeamAvatar({ code, accentColor, size = 'md' }: { code: string; accentColor: string; size?: 'sm' | 'md' | 'lg' }) {
-  const dims =
-    size === 'lg'
-      ? 'h-16 w-16 sm:h-[72px] sm:w-[72px] rounded-2xl text-lg'
-      : size === 'sm'
-      ? 'h-12 w-12 rounded-xl text-sm'
-      : 'h-14 w-14 sm:h-16 sm:w-16 rounded-2xl text-base';
+interface PodiumDisplayItem {
+  id: string;
+  rank: number;
+  initials: string;
+  name: string;
+  subtitle: string;
+  points: number;
+  onClick?: () => void;
+}
 
+function OlympicPodium({ items }: { items: PodiumDisplayItem[] }) {
   return (
-    <div
-      className={`relative flex shrink-0 items-center justify-center overflow-hidden font-display font-extrabold tracking-wider text-white shadow-inner ${dims}`}
-      style={{
-        background: `linear-gradient(135deg, ${accentColor} 0%, #0F172A 125%)`,
-      }}
-    >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-3 -top-3 h-10 w-10 rounded-full bg-white/20 blur-md"
-      />
-      <span className="relative z-10">{code.slice(0, 3).toUpperCase()}</span>
+    <div className="flex items-end justify-center gap-3 sm:gap-5 pt-8 pb-2">
+      {items.map((item) => {
+        const isFirst = item.rank === 1;
+        const bar = getPodiumBarMeta(item.rank);
+        const content = (
+          <div className="flex flex-col items-center w-[98px] sm:w-[126px]">
+            {/* Avatar + Name + Code + Points (rises smoothly above bar) */}
+            <motion.div
+              initial={{ opacity: 0, y: 20, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{
+                delay: bar.delay + 0.12,
+                duration: 0.44,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className="flex flex-col items-center w-full transition-transform duration-300 ease-out group-hover:-translate-y-2"
+            >
+              <div
+                className={`flex items-center justify-center rounded-full border border-slate-200/80 bg-white font-display font-extrabold text-slate-700 shadow-md shadow-slate-900/6 transition-all duration-300 ease-out group-hover:scale-105 group-hover:shadow-lg ${bar.hoverRingCls} ${
+                  isFirst
+                    ? 'h-16 w-16 sm:h-[72px] sm:w-[72px] text-lg sm:text-xl'
+                    : 'h-14 w-14 sm:h-16 sm:w-16 text-base sm:text-lg'
+                }`}
+              >
+                {item.initials}
+              </div>
+
+              <h3
+                className={`mt-3 font-display font-bold text-slate-900 text-center leading-tight max-w-full truncate transition-colors duration-200 ${
+                  isFirst ? 'text-sm sm:text-base' : 'text-sm sm:text-[15px]'
+                } group-hover:text-[#DC1E1E]`}
+                title={item.name}
+              >
+                {item.name}
+              </h3>
+              <p className="mt-0.5 text-[11px] font-medium text-slate-400 uppercase tracking-wide text-center max-w-full truncate">
+                {item.subtitle}
+              </p>
+              <p className="mt-1 font-mono-num text-sm sm:text-[15px] font-bold text-[#DC1E1E] transition-transform duration-200 group-hover:scale-105">
+                {item.points.toLocaleString()} pts
+              </p>
+            </motion.div>
+
+            {/* Colored Podium Bar: outer motion.div handles open rise; inner div handles hover lift + sheen */}
+            <motion.div
+              initial={{ scaleY: 0, opacity: 0.45 }}
+              animate={{ scaleY: 1, opacity: 1 }}
+              transition={{
+                delay: bar.delay,
+                duration: bar.duration,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              style={{ transformOrigin: 'bottom' }}
+              className="mt-2.5 w-full"
+            >
+              <div
+                className={`relative overflow-hidden w-full rounded-t-xl flex items-start justify-center pt-2.5 sm:pt-3 text-white font-display font-bold text-sm sm:text-base shadow-xs origin-bottom transition-all duration-300 ease-out group-hover:scale-y-[1.06] group-hover:brightness-[1.05] ${bar.barCls} ${bar.hoverGlowCls} ${bar.heightCls}`}
+              >
+                {/* Soft diagonal sheen sweep on hover */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 ease-out group-hover:translate-x-full"
+                />
+                <motion.span
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    delay: bar.delay + 0.24,
+                    duration: 0.3,
+                    ease: 'easeOut',
+                  }}
+                  className="relative z-10 transition-transform duration-300 ease-out group-hover:scale-110"
+                >
+                  {bar.label}
+                </motion.span>
+              </div>
+            </motion.div>
+          </div>
+        );
+
+        return (
+          <div key={item.id} className="flex flex-col items-center">
+            {item.onClick ? (
+              <button
+                type="button"
+                onClick={item.onClick}
+                className="group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 rounded-2xl"
+              >
+                {content}
+              </button>
+            ) : (
+              <div className="group cursor-default">{content}</div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-function PodiumTeamCard({ row, isFirst }: { row: TeamStanding; isFirst: boolean }) {
-  const badge = rankBadgeStyle(row.rank);
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: isFirst ? 10 : 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-      className={`relative flex items-center gap-4 rounded-2xl border bg-white p-5 transition-shadow hover:shadow-md ${
-        isFirst
-          ? 'border-slate-200/90 shadow-md shadow-slate-900/5 lg:-mt-3 lg:py-6'
-          : 'border-slate-200/80 shadow-sm shadow-slate-900/4'
-      }`}
-    >
-      <div className="relative shrink-0 pt-2">
-        <span
-          className={`absolute -top-1 left-1/2 -translate-x-1/2 z-20 rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-tight whitespace-nowrap ${badge.cls}`}
-        >
-          {badge.label}
-        </span>
-        <TeamAvatar
-          code={row.team.code}
-          accentColor={row.team.accentColor}
-          size={isFirst ? 'lg' : 'md'}
-        />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <h3 className={`font-display font-bold text-slate-900 truncate ${isFirst ? 'text-lg' : 'text-base'}`}>
-          {row.team.name}
-        </h3>
-        <p className="mt-0.5 text-xs text-slate-500 truncate">
-          {row.team.leaderName || `House ${row.team.code}`} · {row.candidateCount} members
-        </p>
-        <div className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-1.5">
-          <Trophy className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-          <span className="font-mono-num text-xs font-bold text-slate-900">
-            {row.totalPoints.toLocaleString()} pts
-          </span>
-        </div>
-      </div>
-    </motion.div>
-  );
+interface StandingsTableRow {
+  id: string;
+  rank: number;
+  name: string;
+  teamLabel: string;
+  points: number;
+  firsts: number;
+  onClick?: () => void;
 }
 
-function PodiumIndividualCard({
-  row,
-  isFirst,
-  onSelect,
-}: {
-  row: IndividualStanding;
-  isFirst: boolean;
-  onSelect?: (candidateId: string) => void;
-}) {
-  const badge = rankBadgeStyle(row.rank);
+function StandingsTable({ rows }: { rows: StandingsTableRow[] }) {
   return (
-    <motion.button
-      type="button"
-      onClick={() => onSelect?.(row.candidate.id)}
-      initial={{ opacity: 0, y: isFirst ? 10 : 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-      className={`relative flex w-full text-left items-center gap-4 rounded-2xl border bg-white p-5 transition-all hover:shadow-md hover:border-red-200 cursor-pointer ${
-        isFirst
-          ? 'border-slate-200/90 shadow-md shadow-slate-900/5 lg:-mt-3 lg:py-6'
-          : 'border-slate-200/80 shadow-sm shadow-slate-900/4'
-      }`}
-    >
-      <div className="relative shrink-0 pt-2">
-        <span
-          className={`absolute -top-1 left-1/2 -translate-x-1/2 z-20 rounded-full px-2.5 py-0.5 text-[11px] font-bold leading-tight whitespace-nowrap ${badge.cls}`}
-        >
-          {badge.label}
-        </span>
-        <TeamAvatar
-          code={getInitials(row.candidate.name)}
-          accentColor={row.teamAccent}
-          size={isFirst ? 'lg' : 'md'}
-        />
+    <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xs">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <th className="py-3 pl-5 pr-3 w-14">#</th>
+              <th className="py-3 px-3">Name</th>
+              <th className="py-3 px-3">Team</th>
+              <th className="py-3 px-3 text-right w-24">Points</th>
+              <th className="py-3 pl-3 pr-5 text-right w-20">1sts</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((row) => (
+              <tr
+                key={row.id}
+                onClick={row.onClick}
+                className={`transition-colors ${
+                  row.onClick ? 'cursor-pointer hover:bg-red-50/40' : 'hover:bg-slate-50/60'
+                }`}
+              >
+                <td className="py-3.5 pl-5 pr-3 font-mono-num text-xs sm:text-sm text-slate-400">
+                  {row.rank}
+                </td>
+                <td className="py-3.5 px-3 font-semibold text-slate-900 whitespace-nowrap">
+                  {row.name}
+                </td>
+                <td className="py-3.5 px-3 text-slate-500 whitespace-nowrap">
+                  {row.teamLabel}
+                </td>
+                <td className="py-3.5 px-3 text-right font-mono-num font-bold text-[#DC1E1E]">
+                  {row.points.toLocaleString()}
+                </td>
+                <td className="py-3.5 pl-3 pr-5 text-right font-mono-num text-slate-700">
+                  {row.firsts}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-
-      <div className="min-w-0 flex-1">
-        <h3 className={`font-display font-bold text-slate-900 truncate ${isFirst ? 'text-lg' : 'text-base'}`}>
-          {row.candidate.name}
-        </h3>
-        <p className="mt-0.5 text-xs text-slate-500 truncate">
-          {row.candidate.chestNumber} · {row.teamName}
-        </p>
-        <div className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-1.5">
-          <Trophy className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-          <span className="font-mono-num text-xs font-bold text-slate-900">
-            {row.totalIndividualPoints.toLocaleString()} pts
-          </span>
-        </div>
-      </div>
-    </motion.button>
+    </div>
   );
 }
 
@@ -211,11 +279,34 @@ export function ResultsPortal() {
   const [quickDayFilter, setQuickDayFilter] = useState<'All' | 'Today' | 'Tomorrow'>('All');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Tab 4: Student Profiles filters
+  // Tab 4: Candidates lookup & filters
+  const [candidateLookupMode, setCandidateLookupMode] = useState<'chest' | 'search'>('chest');
+  const [chestLookupInput, setChestLookupInput] = useState('');
+  const [chestLookupError, setChestLookupError] = useState('');
   const [profileSearch, setProfileSearch] = useState('');
   const [profileTeamFilter, setProfileTeamFilter] = useState<string>('All');
   const [profileSectionFilter, setProfileSectionFilter] = useState<string>('All');
   const [downloadingCertKey, setDownloadingCertKey] = useState<string | null>(null);
+  const nameSearchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleChestLookup = (e: React.FormEvent) => {
+    e.preventDefault();
+    const query = chestLookupInput.trim().toLowerCase();
+    if (!query) {
+      setChestLookupError('Please enter a chest number.');
+      return;
+    }
+    const matched = candidates.find(
+      (c) => c.chestNumber.trim().toLowerCase() === query
+    );
+    if (!matched) {
+      setChestLookupError(`No candidate found with chest number "${chestLookupInput.trim()}".`);
+      return;
+    }
+    setChestLookupError('');
+    setChestLookupInput('');
+    openCandidateProfile(matched.id, 'profiles');
+  };
 
   const categoryTabs = useMemo(() => ['All', ...settings.categories], [settings.categories]);
   const sectionOptions = useMemo(
@@ -635,42 +726,37 @@ export function ResultsPortal() {
   const sidebarItems: {
     id: ResultsNavSection;
     title: string;
-    subtitle: string;
     icon: typeof Trophy;
   }[] = [
     {
       id: 'leaderboard',
       title: 'Leaderboard',
-      subtitle: 'Top performers & teams',
       icon: Trophy,
     },
     {
       id: 'section-leaderboard',
       title: 'Section Leaderboard',
-      subtitle: 'Section-wise toppers',
-      icon: BarChart3,
+      icon: Award,
     },
     {
       id: 'programmes',
       title: 'Programmes',
-      subtitle: 'Event winners',
-      icon: Star,
+      icon: LayoutGrid,
     },
     {
       id: 'profiles',
-      title: 'Student Profiles',
-      subtitle: 'All participants',
+      title: 'Candidates',
       icon: Users,
     },
   ];
 
   return (
-    <div className="relative z-10 mx-auto max-w-[1260px] px-4 sm:px-8 pt-8 pb-24">
-      <div className="flex flex-col lg:flex-row gap-8 items-start">
-        {/* LEFT SIDEBAR NAVIGATION (Matches reference screenshot) */}
-        <aside className="no-print w-full lg:w-[272px] shrink-0 lg:sticky lg:top-24">
-          <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-3 shadow-xs backdrop-blur-md">
-            <nav aria-label="Results sections" className="grid grid-cols-2 lg:grid-cols-1 gap-2">
+    <div className="relative z-10 mx-auto max-w-[1220px] px-4 sm:px-8 pt-8 pb-24">
+      <div className="flex flex-col lg:flex-row gap-7 lg:gap-10 items-start">
+        {/* LEFT SIDEBAR NAVIGATION (Minimal compact card matching reference screenshot) */}
+        <aside className="no-print w-full lg:w-[228px] shrink-0 lg:sticky lg:top-24">
+          <div className="rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-sm shadow-slate-900/4 backdrop-blur-md">
+            <nav aria-label="Results sections" className="grid grid-cols-2 lg:grid-cols-1 gap-1">
               {sidebarItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeSection === item.id;
@@ -683,37 +769,18 @@ export function ResultsPortal() {
                       setSelectedProgramResultId(null);
                       setActiveSection(item.id);
                     }}
-                    className={`flex items-center gap-3.5 rounded-xl px-3.5 py-3.5 text-left transition-all cursor-pointer ${
+                    className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-[#DC1E1E] text-white shadow-md shadow-red-600/20'
-                        : 'bg-white text-slate-800 hover:bg-slate-50 border border-transparent hover:border-slate-200/80'
+                        ? 'bg-[#FDECEC] text-[#DC1E1E] font-semibold'
+                        : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
-                    <span
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
-                        isActive
-                          ? 'bg-white text-[#DC1E1E]'
-                          : 'bg-red-50 text-red-500 border border-red-100'
+                    <Icon
+                      className={`h-[18px] w-[18px] shrink-0 ${
+                        isActive ? 'text-[#DC1E1E]' : 'text-slate-500'
                       }`}
-                    >
-                      <Icon className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <div
-                        className={`font-display text-sm font-bold leading-snug truncate ${
-                          isActive ? 'text-white' : 'text-slate-900'
-                        }`}
-                      >
-                        {item.title}
-                      </div>
-                      <div
-                        className={`text-xs mt-0.5 truncate ${
-                          isActive ? 'text-red-100' : 'text-slate-500'
-                        }`}
-                      >
-                        {item.subtitle}
-                      </div>
-                    </div>
+                    />
+                    <span className="truncate">{item.title}</span>
                   </button>
                 );
               })}
@@ -724,13 +791,43 @@ export function ResultsPortal() {
         {/* RIGHT MAIN CONTENT AREA */}
         <main className="flex-1 min-w-0 w-full">
           {/* ========================================================= */}
-          {/* VIEW 1: LEADERBOARD (Teams | Individuals + Podium + Other) */}
+          {/* VIEW 1: LEADERBOARD (Overall Leaderboard + Podium + Table) */}
           {/* ========================================================= */}
           {activeSection === 'leaderboard' && (
             <div className="space-y-8">
-              {/* Clean Underline Sub-Tabs: Teams | Individuals */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80">
-                <div className="flex items-center gap-7">
+              {/* Top Row: Heading + Rounded Segmented Teams | Individuals Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-2">
+                  <h1 className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900">
+                    Overall Leaderboard
+                  </h1>
+                  {leaderboardTab === 'individuals' && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'All', label: 'Overall' },
+                          { id: 'Senior', label: 'Senior' },
+                          { id: 'Junior', label: 'Junior' },
+                        ] as { id: IndividualDivision; label: string }[]
+                      ).map((div) => (
+                        <button
+                          key={div.id}
+                          type="button"
+                          onClick={() => setIndivDivision(div.id)}
+                          className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                            indivDivision === div.id
+                              ? 'bg-[#FDECEC] text-[#DC1E1E]'
+                              : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
+                          }`}
+                        >
+                          {div.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="inline-flex items-center rounded-full border border-slate-200/80 bg-slate-100/90 p-1">
                   {(
                     [
                       { id: 'teams', label: 'Teams' },
@@ -743,61 +840,34 @@ export function ResultsPortal() {
                         key={tab.id}
                         type="button"
                         onClick={() => setLeaderboardTab(tab.id)}
-                        className={`relative pb-3 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                          active ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
+                        className={`rounded-full px-4 py-1.5 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer ${
+                          active
+                            ? 'bg-white text-[#DC1E1E] font-semibold shadow-xs'
+                            : 'text-slate-600 font-medium hover:text-slate-900'
                         }`}
                       >
                         {tab.label}
-                        {active && (
-                          <motion.span
-                            layoutId="results-leaderboard-underline"
-                            className="absolute inset-x-0 -bottom-[1px] h-[2.5px] rounded-full bg-[#DC1E1E]"
-                          />
-                        )}
                       </button>
                     );
                   })}
                 </div>
-
-                {leaderboardTab === 'individuals' && (
-                  <div className="inline-flex items-center gap-1 pb-2">
-                    {(
-                      [
-                        { id: 'All', label: 'Overall' },
-                        { id: 'Senior', label: 'Senior' },
-                        { id: 'Junior', label: 'Junior' },
-                      ] as { id: IndividualDivision; label: string }[]
-                    ).map((div) => (
-                      <button
-                        key={div.id}
-                        type="button"
-                        onClick={() => setIndivDivision(div.id)}
-                        className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                          indivDivision === div.id
-                            ? 'bg-[#DC1E1E] text-white'
-                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                        }`}
-                      >
-                        {div.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
 
               {/* TEAMS SUB-TAB */}
               {leaderboardTab === 'teams' && (
-                <div className="space-y-9">
+                <div className="space-y-8">
                   {podiumTeams.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2 items-center">
-                      {podiumTeams.map((row) => (
-                        <PodiumTeamCard
-                          key={row.team.id}
-                          row={row}
-                          isFirst={row.rank === 1}
-                        />
-                      ))}
-                    </div>
+                    <OlympicPodium
+                      key="overall-teams-podium"
+                      items={podiumTeams.map((row) => ({
+                        id: row.team.id,
+                        rank: row.rank,
+                        initials: getInitials(row.team.name),
+                        name: row.team.name,
+                        subtitle: row.team.code,
+                        points: row.totalPoints,
+                      }))}
+                    />
                   ) : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
                       No teams have been configured yet.
@@ -805,68 +875,36 @@ export function ResultsPortal() {
                   )}
 
                   {otherTeams.length > 0 && (
-                    <div className="space-y-4">
-                      <h2 className="font-display text-base font-bold text-slate-900">
-                        Other Teams
-                      </h2>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {otherTeams.map((row) => (
-                          <div
-                            key={row.team.id}
-                            className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-2xs hover:shadow-sm transition-shadow"
-                          >
-                            <div className="flex items-center gap-4 min-w-0">
-                              <div className="flex flex-col items-start gap-1.5 shrink-0">
-                                <span className="text-[11px] font-medium text-slate-500 font-mono-num">
-                                  Rank #{row.rank}
-                                </span>
-                                <TeamAvatar
-                                  code={row.team.code}
-                                  accentColor={row.team.accentColor}
-                                  size="sm"
-                                />
-                              </div>
-                              <div className="min-w-0">
-                                <h3 className="font-display text-sm sm:text-base font-bold text-slate-900 truncate">
-                                  {row.team.name}
-                                </h3>
-                                <p className="mt-0.5 text-xs text-slate-500 truncate">
-                                  House {row.team.code} · {row.candidateCount} members
-                                </p>
-                                <p className="mt-1 text-[11px] text-slate-400 font-mono-num">
-                                  Ind {row.individualPoints} · Grp {row.groupPoints} · {row.goldCount} 1st
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="text-right shrink-0">
-                              <span className="font-mono-num text-lg sm:text-xl font-bold text-slate-900">
-                                {row.totalPoints.toLocaleString()}
-                              </span>
-                              <span className="ml-1 text-xs text-slate-500">Points</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    <StandingsTable
+                      rows={otherTeams.map((row) => ({
+                        id: row.team.id,
+                        rank: row.rank,
+                        name: row.team.name,
+                        teamLabel: row.team.code,
+                        points: row.totalPoints,
+                        firsts: row.goldCount,
+                      }))}
+                    />
                   )}
                 </div>
               )}
 
               {/* INDIVIDUALS SUB-TAB */}
               {leaderboardTab === 'individuals' && (
-                <div className="space-y-9">
+                <div className="space-y-8">
                   {podiumIndividuals.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2 items-center">
-                      {podiumIndividuals.map((row) => (
-                        <PodiumIndividualCard
-                          key={row.candidate.id}
-                          row={row}
-                          isFirst={row.rank === 1}
-                          onSelect={(cid) => openCandidateProfile(cid, 'leaderboard')}
-                        />
-                      ))}
-                    </div>
+                    <OlympicPodium
+                      key={`overall-indiv-podium-${indivDivision}`}
+                      items={podiumIndividuals.map((row) => ({
+                        id: row.candidate.id,
+                        rank: row.rank,
+                        initials: getInitials(row.candidate.name),
+                        name: row.candidate.name,
+                        subtitle: row.teamCode,
+                        points: row.totalIndividualPoints,
+                        onClick: () => openCandidateProfile(row.candidate.id, 'leaderboard'),
+                      }))}
+                    />
                   ) : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
                       No individual points declared yet for this division.
@@ -874,52 +912,17 @@ export function ResultsPortal() {
                   )}
 
                   {otherIndividuals.length > 0 && (
-                    <div className="space-y-4">
-                      <h2 className="font-display text-base font-bold text-slate-900">
-                        Other Top Performers
-                      </h2>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {otherIndividuals.map((row) => (
-                          <button
-                            key={row.candidate.id}
-                            type="button"
-                            onClick={() => openCandidateProfile(row.candidate.id, 'leaderboard')}
-                            className="flex w-full text-left items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-2xs hover:shadow-sm hover:border-red-200 transition-all cursor-pointer"
-                          >
-                            <div className="flex items-center gap-4 min-w-0">
-                              <div className="flex flex-col items-start gap-1.5 shrink-0">
-                                <span className="text-[11px] font-medium text-slate-500 font-mono-num">
-                                  Rank #{row.rank}
-                                </span>
-                                <TeamAvatar
-                                  code={getInitials(row.candidate.name)}
-                                  accentColor={row.teamAccent}
-                                  size="sm"
-                                />
-                              </div>
-                              <div className="min-w-0">
-                                <h3 className="font-display text-sm sm:text-base font-bold text-slate-900 truncate">
-                                  {row.candidate.name}
-                                </h3>
-                                <p className="mt-0.5 text-xs text-slate-500 truncate">
-                                  {row.candidate.chestNumber} · {row.teamName} · {row.candidate.section}
-                                </p>
-                                <p className="mt-1 text-[11px] text-slate-400 font-mono-num">
-                                  {row.firstPlaces} Firsts · {row.gradeACount} Grade A · {row.eventCount} events
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="text-right shrink-0">
-                              <span className="font-mono-num text-lg sm:text-xl font-bold text-slate-900">
-                                {row.totalIndividualPoints.toLocaleString()}
-                              </span>
-                              <span className="ml-1 text-xs text-slate-500">Points</span>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <StandingsTable
+                      rows={otherIndividuals.map((row) => ({
+                        id: row.candidate.id,
+                        rank: row.rank,
+                        name: row.candidate.name,
+                        teamLabel: row.teamCode,
+                        points: row.totalIndividualPoints,
+                        firsts: row.firstPlaces,
+                        onClick: () => openCandidateProfile(row.candidate.id, 'leaderboard'),
+                      }))}
+                    />
                   )}
                 </div>
               )}
@@ -931,7 +934,7 @@ export function ResultsPortal() {
           {/* ========================================================= */}
           {activeSection === 'section-leaderboard' && (
             <div className="space-y-8">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80">
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-2">
                 <div className="flex flex-wrap items-center gap-6">
                   {sectionOptions.map((sec) => {
                     const active = selectedSectionTab === sec;
@@ -940,7 +943,7 @@ export function ResultsPortal() {
                         key={sec}
                         type="button"
                         onClick={() => setSelectedSectionTab(sec)}
-                        className={`relative pb-3 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`relative pb-2.5 text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                           active ? 'text-slate-900' : 'text-slate-500 hover:text-slate-800'
                         }`}
                       >
@@ -948,7 +951,7 @@ export function ResultsPortal() {
                         {active && (
                           <motion.span
                             layoutId="results-section-underline"
-                            className="absolute inset-x-0 -bottom-[1px] h-[2.5px] rounded-full bg-[#DC1E1E]"
+                            className="absolute inset-x-0 -bottom-[9px] h-[2.5px] rounded-full bg-[#DC1E1E]"
                           />
                         )}
                       </button>
@@ -956,41 +959,46 @@ export function ResultsPortal() {
                   })}
                 </div>
 
-                <div className="inline-flex items-center gap-1 pb-2">
+                <div className="inline-flex items-center rounded-full border border-slate-200/80 bg-slate-100/90 p-1">
                   {(
                     [
                       { id: 'teams', label: 'Team' },
                       { id: 'individuals', label: 'Individual' },
                     ] as { id: LeaderboardSubTab; label: string }[]
-                  ).map((mode) => (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => setSectionLeaderboardTab(mode.id)}
-                      className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        sectionLeaderboardTab === mode.id
-                          ? 'bg-[#DC1E1E] text-white'
-                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                      }`}
-                    >
-                      {mode.label}
-                    </button>
-                  ))}
+                  ).map((mode) => {
+                    const active = sectionLeaderboardTab === mode.id;
+                    return (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => setSectionLeaderboardTab(mode.id)}
+                        className={`rounded-full px-4 py-1 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                          active
+                            ? 'bg-white text-[#DC1E1E] shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               {sectionLeaderboardTab === 'teams' ? (
-                <div className="space-y-9">
+                <div className="space-y-8">
                   {podiumSectionTeams.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2 items-center">
-                      {podiumSectionTeams.map((row) => (
-                        <PodiumTeamCard
-                          key={`${selectedSectionTab}-${row.team.id}`}
-                          row={row}
-                          isFirst={row.rank === 1}
-                        />
-                      ))}
-                    </div>
+                    <OlympicPodium
+                      key={`section-teams-podium-${selectedSectionTab}`}
+                      items={podiumSectionTeams.map((row) => ({
+                        id: `${selectedSectionTab}-${row.team.id}`,
+                        rank: row.rank,
+                        initials: getInitials(row.team.name),
+                        name: row.team.name,
+                        subtitle: row.team.code,
+                        points: row.totalPoints,
+                      }))}
+                    />
                   ) : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
                       No team results recorded in the {selectedSectionTab} section yet.
@@ -998,65 +1006,33 @@ export function ResultsPortal() {
                   )}
 
                   {otherSectionTeams.length > 0 && (
-                    <div className="space-y-4">
-                      <h2 className="font-display text-base font-bold text-slate-900">
-                        Other {selectedSectionTab} Teams
-                      </h2>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {otherSectionTeams.map((row) => (
-                          <div
-                            key={`${selectedSectionTab}-${row.team.id}`}
-                            className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-2xs hover:shadow-sm transition-shadow"
-                          >
-                            <div className="flex items-center gap-4 min-w-0">
-                              <div className="flex flex-col items-start gap-1.5 shrink-0">
-                                <span className="text-[11px] font-medium text-slate-500 font-mono-num">
-                                  Rank #{row.rank}
-                                </span>
-                                <TeamAvatar
-                                  code={row.team.code}
-                                  accentColor={row.team.accentColor}
-                                  size="sm"
-                                />
-                              </div>
-                              <div className="min-w-0">
-                                <h3 className="font-display text-sm sm:text-base font-bold text-slate-900 truncate">
-                                  {row.team.name}
-                                </h3>
-                                <p className="mt-0.5 text-xs text-slate-500 truncate">
-                                  House {row.team.code} · {row.candidateCount} {selectedSectionTab} members
-                                </p>
-                                <p className="mt-1 text-[11px] text-slate-400 font-mono-num">
-                                  Ind {row.individualPoints} · Grp {row.groupPoints} · {row.goldCount} 1st
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="text-right shrink-0">
-                              <span className="font-mono-num text-lg sm:text-xl font-bold text-slate-900">
-                                {row.totalPoints.toLocaleString()}
-                              </span>
-                              <span className="ml-1 text-xs text-slate-500">Points</span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                    <StandingsTable
+                      rows={otherSectionTeams.map((row) => ({
+                        id: `${selectedSectionTab}-${row.team.id}`,
+                        rank: row.rank,
+                        name: row.team.name,
+                        teamLabel: row.team.code,
+                        points: row.totalPoints,
+                        firsts: row.goldCount,
+                      }))}
+                    />
                   )}
                 </div>
               ) : (
-                <div className="space-y-9">
+                <div className="space-y-8">
                   {podiumSection.length > 0 ? (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2 items-center">
-                      {podiumSection.map((row) => (
-                        <PodiumIndividualCard
-                          key={row.candidate.id}
-                          row={row}
-                          isFirst={row.rank === 1}
-                          onSelect={(cid) => openCandidateProfile(cid, 'section-leaderboard')}
-                        />
-                      ))}
-                    </div>
+                    <OlympicPodium
+                      key={`section-indiv-podium-${selectedSectionTab}`}
+                      items={podiumSection.map((row) => ({
+                        id: row.candidate.id,
+                        rank: row.rank,
+                        initials: getInitials(row.candidate.name),
+                        name: row.candidate.name,
+                        subtitle: row.teamCode,
+                        points: row.totalIndividualPoints,
+                        onClick: () => openCandidateProfile(row.candidate.id, 'section-leaderboard'),
+                      }))}
+                    />
                   ) : (
                     <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
                       No individual results recorded in the {selectedSectionTab} section yet.
@@ -1064,52 +1040,17 @@ export function ResultsPortal() {
                   )}
 
                   {otherSectionStandings.length > 0 && (
-                    <div className="space-y-4">
-                      <h2 className="font-display text-base font-bold text-slate-900">
-                        Other {selectedSectionTab} Performers
-                      </h2>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {otherSectionStandings.map((row) => (
-                          <button
-                            key={row.candidate.id}
-                            type="button"
-                            onClick={() => openCandidateProfile(row.candidate.id, 'section-leaderboard')}
-                            className="flex w-full text-left items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-2xs hover:shadow-sm hover:border-red-200 transition-all cursor-pointer"
-                          >
-                            <div className="flex items-center gap-4 min-w-0">
-                              <div className="flex flex-col items-start gap-1.5 shrink-0">
-                                <span className="text-[11px] font-medium text-slate-500 font-mono-num">
-                                  Rank #{row.rank}
-                                </span>
-                                <TeamAvatar
-                                  code={getInitials(row.candidate.name)}
-                                  accentColor={row.teamAccent}
-                                  size="sm"
-                                />
-                              </div>
-                              <div className="min-w-0">
-                                <h3 className="font-display text-sm sm:text-base font-bold text-slate-900 truncate">
-                                  {row.candidate.name}
-                                </h3>
-                                <p className="mt-0.5 text-xs text-slate-500 truncate">
-                                  {row.candidate.chestNumber} · {row.teamName}
-                                </p>
-                                <p className="mt-1 text-[11px] text-slate-400 font-mono-num">
-                                  {row.firstPlaces} Firsts · {row.gradeACount} Grade A · {row.eventCount} events
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="text-right shrink-0">
-                              <span className="font-mono-num text-lg sm:text-xl font-bold text-slate-900">
-                                {row.totalIndividualPoints.toLocaleString()}
-                              </span>
-                              <span className="ml-1 text-xs text-slate-500">Points</span>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                    <StandingsTable
+                      rows={otherSectionStandings.map((row) => ({
+                        id: row.candidate.id,
+                        rank: row.rank,
+                        name: row.candidate.name,
+                        teamLabel: row.teamCode,
+                        points: row.totalIndividualPoints,
+                        firsts: row.firstPlaces,
+                        onClick: () => openCandidateProfile(row.candidate.id, 'section-leaderboard'),
+                      }))}
+                    />
                   )}
                 </div>
               )}
@@ -1197,11 +1138,11 @@ export function ResultsPortal() {
                             <span
                               className={
                                 entry.position === 1
-                                  ? 'text-blue-600'
+                                  ? 'text-[#D99B00]'
                                   : entry.position === 2
-                                  ? 'text-[#DC1E1E]'
+                                  ? 'text-[#6E7F91]'
                                   : entry.position === 3
-                                  ? 'text-amber-600'
+                                  ? 'text-[#C46B30]'
                                   : 'text-slate-500 font-normal'
                               }
                             >
@@ -1384,12 +1325,12 @@ export function ResultsPortal() {
                     const { result: res, winner1, winner2, winner3, participants } = card;
                     const isPrimaryCat = /science|tech|code|math|robot/i.test(res.category);
                     const miniColors = [
-                      'bg-[#DC1E1E] text-white',
-                      'bg-[#2F7FE3] text-white',
-                      'bg-[#F5A623] text-slate-900',
-                      'bg-[#64748B] text-white',
-                      'bg-[#8B7AB8] text-white',
-                      'bg-[#A3A380] text-white',
+                      'bg-[#F5B000] text-white',
+                      'bg-[#C5CED8] text-slate-800',
+                      'bg-[#C46B30] text-white',
+                      'bg-[#FDECEC] text-[#DC1E1E]',
+                      'bg-slate-600 text-white',
+                      'bg-slate-200 text-slate-700',
                     ];
                     const visibleMinis = participants.slice(0, 6);
                     const overflowCount = Math.max(0, participants.length - 6);
@@ -1438,12 +1379,12 @@ export function ResultsPortal() {
                           </p>
                         </div>
 
-                        {/* Center 3-Tile Winner Podium [2nd Red, 1st Blue (Larger), 3rd Yellow] */}
+                        {/* Center 3-Tile Winner Podium [2nd Silver, 1st Gold (Larger), 3rd Bronze] */}
                         <div className="flex items-center justify-center gap-3 py-1">
                           {winner2 ? (
                             <div
                               title={`2nd Place: ${winner2.name} (${winner2.points} pts)`}
-                              className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#DC1E1E] font-display text-sm font-bold text-white shadow-sm"
+                              className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#C5CED8] font-display text-sm font-bold text-white shadow-sm shadow-slate-400/25 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
                             >
                               {winner2.initials}
                             </div>
@@ -1454,7 +1395,7 @@ export function ResultsPortal() {
                           {winner1 ? (
                             <div
                               title={`1st Place: ${winner1.name} (${winner1.points} pts)`}
-                              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#2F7FE3] font-display text-lg font-bold text-white shadow-md shadow-blue-500/20"
+                              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5B000] font-display text-lg font-bold text-white shadow-md shadow-amber-500/25 transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105"
                             >
                               {winner1.initials}
                             </div>
@@ -1465,7 +1406,7 @@ export function ResultsPortal() {
                           {winner3 ? (
                             <div
                               title={`3rd Place: ${winner3.name} (${winner3.points} pts)`}
-                              className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#F5A623] font-display text-sm font-bold text-slate-900 shadow-sm"
+                              className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#C46B30] font-display text-sm font-bold text-white shadow-sm shadow-orange-700/20 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
                             >
                               {winner3.initials}
                             </div>
@@ -1817,26 +1758,142 @@ export function ResultsPortal() {
             </motion.div>
           ) : activeSection === 'profiles' ? (
             <div className="space-y-6">
-              <div className="border-b border-slate-200/80 pb-4">
-                <h2 className="font-display text-xl font-bold text-slate-900">
-                  Student Profiles
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Select any of the {candidates.length} registered participants to open their full Candidate Profile.
-                </p>
+              {/* Top Header with Mode Toggle: Chest No. Box | Search Name */}
+              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
+                <div>
+                  <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+                    Candidates
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {candidateLookupMode === 'chest'
+                      ? 'Enter a chest number to open a candidate profile directly.'
+                      : `Browse and search all ${candidates.length} registered participants.`}
+                  </p>
+                </div>
+
+                <div className="inline-flex items-center rounded-full border border-slate-200/80 bg-slate-100/90 p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCandidateLookupMode('chest');
+                      setChestLookupError('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer ${
+                      candidateLookupMode === 'chest'
+                        ? 'bg-white text-[#DC1E1E] font-semibold shadow-xs'
+                        : 'text-slate-600 font-medium hover:text-slate-900'
+                    }`}
+                  >
+                    <Hash className="h-3.5 w-3.5" />
+                    <span>Chest No.</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCandidateLookupMode('search');
+                      setChestLookupError('');
+                      setTimeout(() => nameSearchInputRef.current?.focus(), 40);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer ${
+                      candidateLookupMode === 'search'
+                        ? 'bg-white text-[#DC1E1E] font-semibold shadow-xs'
+                        : 'text-slate-600 font-medium hover:text-slate-900'
+                    }`}
+                  >
+                    <Search className="h-3.5 w-3.5" />
+                    <span>Search Name</span>
+                  </button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                <div className="md:col-span-6 relative">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                  <input
-                    type="text"
-                    value={profileSearch}
-                    onChange={(e) => setProfileSearch(e.target.value)}
-                    placeholder="Search student name, chest number, or team..."
-                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-red-500 focus:outline-none"
-                  />
-                </div>
+              {candidateLookupMode === 'chest' ? (
+                <motion.div
+                  key="candidate-chest-lookup"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  className="mx-auto max-w-lg rounded-3xl border border-slate-200/80 bg-white p-7 sm:p-10 shadow-sm shadow-slate-900/4 text-center"
+                >
+                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FDECEC] text-[#DC1E1E]">
+                    <Hash className="h-7 w-7" />
+                  </div>
+                  <h3 className="mt-4 font-display text-xl font-bold text-slate-900">
+                    Open Candidate Profile
+                  </h3>
+                  <p className="mt-1.5 text-sm text-slate-500">
+                    Type the candidate&apos;s chest number to view their results, points, and certificates.
+                  </p>
+
+                  <form onSubmit={handleChestLookup} className="mt-6 space-y-3">
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <input
+                        type="text"
+                        autoFocus
+                        value={chestLookupInput}
+                        onChange={(e) => {
+                          setChestLookupInput(e.target.value);
+                          if (chestLookupError) setChestLookupError('');
+                        }}
+                        placeholder="Enter chest number (e.g. 113)"
+                        aria-label="Chest number"
+                        className="flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-center sm:text-left font-mono-num text-base font-semibold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:border-[#DC1E1E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-100 transition-all"
+                      />
+                      <button
+                        type="submit"
+                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#DC1E1E] px-6 py-3 text-sm font-semibold text-white shadow-sm shadow-red-600/20 hover:bg-red-700 active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
+                      >
+                        <span>View Profile</span>
+                      </button>
+                    </div>
+
+                    {chestLookupError && (
+                      <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                        {chestLookupError}{' '}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCandidateLookupMode('search');
+                            setChestLookupError('');
+                            setTimeout(() => nameSearchInputRef.current?.focus(), 40);
+                          }}
+                          className="underline font-semibold hover:text-red-900 cursor-pointer"
+                        >
+                          Search by name instead
+                        </button>
+                      </div>
+                    )}
+                  </form>
+
+                  <p className="mt-5 text-xs text-slate-400">
+                    {candidates.length} registered {candidates.length === 1 ? 'candidate' : 'candidates'} · Don&apos;t know the chest number? Use{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCandidateLookupMode('search');
+                        setChestLookupError('');
+                        setTimeout(() => nameSearchInputRef.current?.focus(), 40);
+                      }}
+                      className="font-semibold text-[#DC1E1E] hover:underline cursor-pointer"
+                    >
+                      Search Name
+                    </button>
+                    .
+                  </p>
+                </motion.div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <div className="md:col-span-6 relative">
+                      <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                      <input
+                        ref={nameSearchInputRef}
+                        type="text"
+                        value={profileSearch}
+                        onChange={(e) => setProfileSearch(e.target.value)}
+                        placeholder="Search candidate name, chest number, or team..."
+                        className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-red-500 focus:outline-none"
+                      />
+                    </div>
                 <div className="md:col-span-3">
                   <select
                     aria-label="Filter profiles by team"
@@ -1940,12 +1997,14 @@ export function ResultsPortal() {
                   </button>
                 ))}
 
-                {studentProfiles.length === 0 && (
-                  <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
-                    No student profiles match your current filters.
-                  </div>
-                )}
-              </div>
+                  {studentProfiles.length === 0 && (
+                    <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+                      No candidates match your current search or filters.
+                    </div>
+                  )}
+                </div>
+                </>
+              )}
             </div>
           ) : null}
         </main>
