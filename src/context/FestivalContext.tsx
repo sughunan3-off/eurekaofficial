@@ -250,6 +250,7 @@ interface FestivalContextValue {
   programs: Program[];
   registrations: Registration[];
   results: ProgramResult[];
+  adminResults: ProgramResult[];
   updates: FestivalUpdate[];
   downloads: DownloadItem[];
   gallery: GalleryPhoto[];
@@ -329,6 +330,8 @@ interface FestivalContextValue {
 
   // Admin: Results Engine
   publishProgramResult: (program: Program, entries: ResultEntry[]) => Promise<void>;
+  setProgramResultPublic: (resultId: string, isPublic: boolean) => Promise<void>;
+  setMultipleProgramResultsPublic: (resultIds: string[], isPublic: boolean) => Promise<void>;
   deleteProgramResult: (resultId: string) => Promise<void>;
 
   // Admin: Updates, Downloads, Gallery
@@ -418,6 +421,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
   const [cloudPrograms, setCloudPrograms] = useState<Program[] | null>(null);
   const [cloudRegistrations, setCloudRegistrations] = useState<Registration[] | null>(null);
   const [cloudResults, setCloudResults] = useState<ProgramResult[] | null>(null);
+  const [cloudAllResults, setCloudAllResults] = useState<ProgramResult[] | null>(null);
   const [cloudUpdates, setCloudUpdates] = useState<FestivalUpdate[] | null>(null);
   const [cloudDownloads, setCloudDownloads] = useState<DownloadItem[] | null>(null);
   const [cloudApprovedGallery, setCloudApprovedGallery] = useState<GalleryPhoto[] | null>(null);
@@ -520,10 +524,22 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     useCloudRead && cloudPrograms && (cloudPrograms.length > 0 || cloudHasTeams)
       ? cloudPrograms
       : demoStore.programs;
-  const results =
-    useCloudRead && cloudResults && (cloudResults.length > 0 || cloudHasTeams)
-      ? cloudResults
-      : demoStore.results;
+  const adminResults = useMemo(() => {
+    if (isCloudWriteMode && session?.role === 'admin' && cloudAllResults !== null) {
+      return cloudAllResults;
+    }
+    if (useCloudRead && cloudResults && (cloudResults.length > 0 || cloudHasTeams)) {
+      return cloudResults;
+    }
+    return demoStore.results;
+  }, [isCloudWriteMode, session?.role, cloudAllResults, useCloudRead, cloudResults, cloudHasTeams, demoStore.results]);
+  const results = useMemo(() => {
+    const raw =
+      useCloudRead && cloudResults && (cloudResults.length > 0 || cloudHasTeams)
+        ? cloudResults
+        : demoStore.results;
+    return raw.filter((r) => r.isPublic !== false);
+  }, [useCloudRead, cloudResults, cloudHasTeams, demoStore.results]);
   const updates =
     useCloudRead && cloudUpdates && (cloudUpdates.length > 0 || cloudHasTeams)
       ? cloudUpdates
@@ -785,6 +801,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!authReady || !uid || !role || role === 'viewer') {
       setCloudRegistrations(null);
+      setCloudAllResults(null);
       setCloudAllGallery(null);
       setCloudOwnGallery(null);
       setCloudAccounts(null);
@@ -831,6 +848,26 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
             );
           },
           (err) => handleFirestoreError(err, OperationType.LIST, 'gallery')
+        )
+      );
+
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, 'results'), limit(200)),
+          (snap) => {
+            setCloudAllResults(
+              snap.docs.map((d) => {
+                const raw = d.data();
+                return {
+                  ...raw,
+                  id: d.id,
+                  createdAt: timestampToIso(raw.createdAt),
+                  updatedAt: timestampToIso(raw.updatedAt),
+                } as ProgramResult;
+              })
+            );
+          },
+          (err) => handleFirestoreError(err, OperationType.LIST, 'results')
         )
       );
 
@@ -1288,9 +1325,10 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
             });
           }
           // Recalculate existing published cloud results with updated points table
-          if (cloudResults && cloudResults.length > 0 && firebaseUser) {
+          const recalcResults = cloudAllResults || cloudResults;
+          if (recalcResults && recalcResults.length > 0 && firebaseUser) {
             const batch = writeBatch(db);
-            for (const res of cloudResults) {
+            for (const res of recalcResults) {
               const updatedEntries = res.entries.map((entry) => {
                 const pts = calculateEntryPoints(res.itemType, entry.position, entry.grade, fullSettings);
                 return { ...entry, ...pts };
@@ -1323,7 +1361,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }));
       }
     },
-    [cloudResults, cloudSettings, firebaseUser, isCloudWriteMode, updateLocalStore]
+    [cloudAllResults, cloudResults, cloudSettings, firebaseUser, isCloudWriteMode, updateLocalStore]
   );
 
   // Admin Category & Section Management (with automatic cascade across programs, results, gallery, candidates)
@@ -1365,7 +1403,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
               ops += 1;
             }
           }
-          for (const r of results) {
+          for (const r of adminResults) {
             if (r.category === oldName) {
               batch.update(doc(db, 'results', r.id), { category: clean, publishedByUid: firebaseUser.uid, updatedAt: serverTimestamp() });
               ops += 1;
@@ -1391,7 +1429,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }));
       }
     },
-    [cloudHasTeams, firebaseUser, gallery, isCloudWriteMode, programs, results, saveSettings, settings]
+    [adminResults, cloudHasTeams, firebaseUser, gallery, isCloudWriteMode, programs, saveSettings, settings]
   );
 
   const deleteCategory = useCallback(
@@ -1414,7 +1452,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
               ops += 1;
             }
           }
-          for (const r of results) {
+          for (const r of adminResults) {
             if (r.category === name) {
               batch.update(doc(db, 'results', r.id), { category: safeFallback, publishedByUid: firebaseUser.uid, updatedAt: serverTimestamp() });
               ops += 1;
@@ -1440,7 +1478,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
         }));
       }
     },
-    [cloudHasTeams, firebaseUser, gallery, isCloudWriteMode, programs, results, saveSettings, settings]
+    [adminResults, cloudHasTeams, firebaseUser, gallery, isCloudWriteMode, programs, saveSettings, settings]
   );
 
   const addSection = useCallback(
@@ -2342,7 +2380,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       const publishedByUid = firebaseUser?.uid || session?.uid || 'demo-admin';
 
       if (isCloudWriteMode && firebaseUser) {
-        const exists = (cloudResults || []).some((r) => r.id === resultId);
+        const exists = (cloudAllResults || cloudResults || []).some((r) => r.id === resultId);
         const path = `results/${resultId}`;
         try {
           if (exists) {
@@ -2373,29 +2411,84 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
       } else {
         const now = new Date().toISOString();
         updateLocalStore((prev) => {
-          const exists = prev.results.some((r) => r.id === resultId);
+          const existing = prev.results.find((r) => r.id === resultId);
           const nextDoc: ProgramResult = {
             id: resultId,
-            isPublic: true,
+            isPublic: existing ? existing.isPublic !== false : true,
             programId: program.id,
             programName: program.name,
             category: program.category,
             itemType: program.itemType,
             entries: cleanEntries,
             publishedByUid,
-            createdAt: exists ? prev.results.find((r) => r.id === resultId)?.createdAt || now : now,
+            createdAt: existing?.createdAt || now,
             updatedAt: now,
           };
           return {
             ...prev,
-            results: exists
+            results: existing
               ? prev.results.map((r) => (r.id === resultId ? nextDoc : r))
               : [nextDoc, ...prev.results],
           };
         });
       }
     },
-    [cloudHasTeams, cloudResults, firebaseUser, isCloudWriteMode, session?.uid]
+    [cloudAllResults, cloudHasTeams, cloudResults, firebaseUser, isCloudWriteMode, session?.uid]
+  );
+
+  const setProgramResultPublic = useCallback(
+    async (resultId: string, isPublic: boolean) => {
+      if (isCloudWriteMode && firebaseUser) {
+        const path = `results/${resultId}`;
+        try {
+          await updateDoc(doc(db, 'results', resultId), {
+            isPublic: Boolean(isPublic),
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, path);
+        }
+      } else {
+        const now = new Date().toISOString();
+        updateLocalStore((prev) => ({
+          ...prev,
+          results: prev.results.map((r) =>
+            r.id === resultId ? { ...r, isPublic: Boolean(isPublic), updatedAt: now } : r
+          ),
+        }));
+      }
+    },
+    [firebaseUser, isCloudWriteMode, updateLocalStore]
+  );
+
+  const setMultipleProgramResultsPublic = useCallback(
+    async (resultIds: string[], isPublic: boolean) => {
+      if (resultIds.length === 0) return;
+      if (isCloudWriteMode && firebaseUser) {
+        try {
+          const batch = writeBatch(db);
+          for (const id of resultIds) {
+            batch.update(doc(db, 'results', id), {
+              isPublic: Boolean(isPublic),
+              updatedAt: serverTimestamp(),
+            });
+          }
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, 'results-bulk-visibility');
+        }
+      } else {
+        const idSet = new Set(resultIds);
+        const now = new Date().toISOString();
+        updateLocalStore((prev) => ({
+          ...prev,
+          results: prev.results.map((r) =>
+            idSet.has(r.id) ? { ...r, isPublic: Boolean(isPublic), updatedAt: now } : r
+          ),
+        }));
+      }
+    },
+    [firebaseUser, isCloudWriteMode, updateLocalStore]
   );
 
   const deleteProgramResult = useCallback(
@@ -2892,6 +2985,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     programs,
     registrations,
     results,
+    adminResults,
     updates,
     downloads,
     gallery,
@@ -2927,6 +3021,8 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
     updateRegistration,
     deleteRegistration,
     publishProgramResult,
+    setProgramResultPublic,
+    setMultipleProgramResultsPublic,
     deleteProgramResult,
     createUpdate,
     editUpdate,

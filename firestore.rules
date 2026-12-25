@@ -268,7 +268,7 @@ service cloud.firestore {
           'isPublic', 'programId', 'programName', 'category', 'itemType',
           'entries', 'publishedByUid', 'createdAt', 'updatedAt'
         ]) &&
-        data.isPublic == true &&
+        data.isPublic is bool &&
         isValidId(data.programId) &&
         isNonEmptyString(data.programName, 140) &&
         isNonEmptyString(data.category, 60) &&
@@ -554,7 +554,7 @@ service cloud.firestore {
         incoming().programId == existing().programId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['programName', 'category', 'itemType', 'entries', 'publishedByUid', 'updatedAt']) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'programName', 'category', 'itemType', 'entries', 'publishedByUid', 'updatedAt']) &&
         isAdmin();
       allow delete: if isValidId(resultId) && isAdmin();
     }

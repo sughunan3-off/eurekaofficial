@@ -113,7 +113,7 @@ export function AdminDashboard() {
     candidates,
     programs,
     registrations,
-    results,
+    adminResults: results,
     gallery,
     accounts,
     schedules,

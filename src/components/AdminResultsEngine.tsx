@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, CheckCircle2, Trash2 } from 'lucide-react';
+import { Award, Ban, CheckCircle2, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
 import { useToast } from '../context/ToastContext';
 import { calculateEntryPoints } from '../lib/scoring';
@@ -11,13 +11,23 @@ interface DraftScore {
 }
 
 export function AdminResultsEngine() {
-  const { programs, registrations, results, teams, settings, publishProgramResult, deleteProgramResult } = useFestival();
+  const {
+    programs,
+    registrations,
+    adminResults: results,
+    teams,
+    settings,
+    publishProgramResult,
+    setProgramResultPublic,
+    deleteProgramResult,
+  } = useFestival();
   const { notify } = useToast();
 
   const [sectionFilter, setSectionFilter] = useState<string>('All');
   const [selectedProgramId, setSelectedProgramId] = useState<string>(programs[0]?.id || '');
   const [drafts, setDrafts] = useState<Record<string, DraftScore>>({});
   const [saving, setSaving] = useState(false);
+  const [togglingVisibility, setTogglingVisibility] = useState(false);
 
   const visiblePrograms = useMemo(() => {
     const rank = (sec: string) => {
@@ -134,7 +144,7 @@ export function AdminResultsEngine() {
   const handlePublish = async () => {
     if (!selectedProgram) return;
     if (previewEntries.length === 0) {
-      notify('Assign at least one podium place or Grade A/B before publishing.', 'warning');
+      notify('Assign at least one podium place or Grade A/B before publishing, or click "Mark as No Result".', 'warning');
       return;
     }
     setSaving(true);
@@ -150,6 +160,43 @@ export function AdminResultsEngine() {
       notify(err instanceof Error ? err.message : 'Failed to publish result.', 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePublishNoResult = async () => {
+    if (!selectedProgram) return;
+    setSaving(true);
+    try {
+      await publishProgramResult(selectedProgram, []);
+      const cleared: Record<string, DraftScore> = {};
+      for (const reg of programRegistrations) {
+        cleared[reg.id] = { position: 0, grade: 'None' };
+      }
+      setDrafts(cleared);
+      notify(`"${selectedProgram.name}" marked as No Result (no winners or grades).`, 'info');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to save No Result.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleTogglePublic = async () => {
+    if (!existingResult) return;
+    const nextPublic = existingResult.isPublic === false;
+    setTogglingVisibility(true);
+    try {
+      await setProgramResultPublic(existingResult.id, nextPublic);
+      notify(
+        nextPublic
+          ? `"${selectedProgram.name}" is now visible on the public Results section.`
+          : `"${selectedProgram.name}" is now hidden from the public Results section.`,
+        'success'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to update visibility.', 'error');
+    } finally {
+      setTogglingVisibility(false);
     }
   };
 
@@ -205,10 +252,19 @@ export function AdminResultsEngine() {
                 className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-cyan-600 focus:bg-white focus:outline-none"
               >
                 {visiblePrograms.map((p) => {
-                  const isDeclared = results.some((r) => r.programId === p.id);
+                  const res = results.find((r) => r.programId === p.id);
+                  const statusLabel = !res
+                    ? '— Pending'
+                    : res.entries.length === 0
+                      ? res.isPublic === false
+                        ? '— No Result (Hidden)'
+                        : '— No Result'
+                      : res.isPublic === false
+                        ? '— Published (Hidden)'
+                        : '— Published';
                   return (
                     <option key={p.id} value={p.id}>
-                      [{(p.section || 'General')}] {p.name} · {p.category} ({p.itemType}) {isDeclared ? '— Published' : '— Pending'}
+                      [{(p.section || 'General')}] {p.name} · {p.category} ({p.itemType}) {statusLabel}
                     </option>
                   );
                 })}
@@ -273,17 +329,41 @@ export function AdminResultsEngine() {
             </p>
           </div>
           {existingResult && (
-            <button
-              type="button"
-              onClick={async () => {
-                await deleteProgramResult(existingResult.id);
-                notify(`Unpublished result for ${selectedProgram.name}.`, 'info');
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Unpublish
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={togglingVisibility}
+                onClick={handleTogglePublic}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer ${
+                  existingResult.isPublic === false
+                    ? 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                }`}
+              >
+                {existingResult.isPublic === false ? (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5" />
+                    <span>Hidden from Public</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="h-3.5 w-3.5" />
+                    <span>Shown on Public</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await deleteProgramResult(existingResult.id);
+                  notify(`Unpublished result for ${selectedProgram.name}.`, 'info');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-100 transition-colors cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Unpublish
+              </button>
+            </div>
           )}
         </div>
 
@@ -378,15 +458,27 @@ export function AdminResultsEngine() {
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={saving || previewEntries.length === 0}
-            onClick={handlePublish}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
-          >
-            <CheckCircle2 className="h-4 w-4" />
-            <span>{saving ? 'Publishing...' : existingResult ? 'Update Published Result' : 'Publish Result'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handlePublishNoResult}
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-amber-400 hover:bg-amber-50 hover:text-amber-800 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Ban className="h-4 w-4" />
+              <span>{existingResult && existingResult.entries.length === 0 ? 'Update No Result' : 'No Result'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={saving || previewEntries.length === 0}
+              onClick={handlePublish}
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-cyan-800 transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>{saving ? 'Publishing...' : existingResult ? 'Update Published Result' : 'Publish Result'}</span>
+            </button>
+          </div>
         </div>
 
         {previewEntries.length > 0 ? (
@@ -417,9 +509,18 @@ export function AdminResultsEngine() {
               </div>
             ))}
           </div>
+        ) : existingResult && existingResult.entries.length === 0 ? (
+          <div className="mt-4 rounded-lg border border-dashed border-amber-300 bg-amber-50/80 px-4 py-3.5 text-center">
+            <p className="text-sm font-semibold text-amber-900">
+              Published as &ldquo;No Result&rdquo;
+            </p>
+            <p className="text-xs text-amber-800/80 mt-0.5">
+              No participant qualified for any position or grade. Assign positions/grades above to replace it with winners.
+            </p>
+          </div>
         ) : (
           <p className="mt-4 text-xs text-slate-600">
-            Select podium places or grades above to preview point distribution.
+            Select podium places or grades above to preview point distribution, or click &ldquo;No Result&rdquo; if no participant qualified for any position or grade.
           </p>
         )}
       </div>

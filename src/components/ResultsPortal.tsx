@@ -1111,8 +1111,11 @@ export function ResultsPortal() {
                     </p>
                   </div>
                   <span className="font-mono-num text-xs text-slate-500">
-                    {activeProgramCard.sortedEntries.length} scored{' '}
-                    {activeProgramCard.sortedEntries.length === 1 ? 'entry' : 'entries'}
+                    {activeProgramCard.sortedEntries.length === 0
+                      ? 'No result declared'
+                      : `${activeProgramCard.sortedEntries.length} scored ${
+                          activeProgramCard.sortedEntries.length === 1 ? 'entry' : 'entries'
+                        }`}
                   </span>
                 </div>
 
@@ -1129,71 +1132,84 @@ export function ResultsPortal() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200/70 text-sm">
-                      {activeProgramCard.sortedEntries.map((entry, idx) => (
-                        <tr
-                          key={`${activeProgramCard.result.id}-${entry.registrationId}-${idx}`}
-                          className="hover:bg-slate-50/70"
-                        >
-                          <td className="py-3.5 px-6 font-semibold">
-                            <span
-                              className={
-                                entry.position === 1
-                                  ? 'text-[#D99B00]'
-                                  : entry.position === 2
-                                  ? 'text-[#6E7F91]'
-                                  : entry.position === 3
-                                  ? 'text-[#C46B30]'
-                                  : 'text-slate-500 font-normal'
-                              }
-                            >
-                              {positionLabel(entry.position)}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-3 font-medium text-slate-900">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              {entry.candidateNames.map((name, nIdx) => {
-                                const cid = entry.candidateIds[nIdx];
-                                return cid ? (
-                                  <button
-                                    key={cid}
-                                    type="button"
-                                    onClick={() => openCandidateProfile(cid, 'programmes')}
-                                    className="font-semibold text-slate-900 hover:text-[#DC1E1E] hover:underline cursor-pointer"
-                                  >
-                                    {name}
-                                    {nIdx < entry.candidateNames.length - 1 ? ',' : ''}
-                                  </button>
-                                ) : (
-                                  <span key={`${name}-${nIdx}`}>{name}</span>
-                                );
-                              })}
-                            </div>
-                          </td>
-                          <td className="py-3.5 px-3 font-mono-num text-xs font-medium text-slate-600">
-                            {entry.chestNumbers.join(', ')}
-                          </td>
-                          <td className="py-3.5 px-3 text-slate-600">{entry.teamName}</td>
-                          <td className="py-3.5 px-3 font-mono-num text-xs">
-                            <span
-                              className={
-                                entry.grade === 'A'
-                                  ? 'text-emerald-700 font-semibold'
-                                  : entry.grade === 'B'
-                                  ? 'text-sky-700 font-medium'
-                                  : 'text-slate-400'
-                              }
-                            >
-                              {entry.grade === 'None' ? '—' : `Grade ${entry.grade}`}
-                            </span>
-                          </td>
-                          <td className="py-3.5 px-6 text-right font-mono-num text-xs sm:text-sm">
-                            <span className="text-slate-400">
-                              {entry.positionPoints} + {entry.gradePoints} ={' '}
-                            </span>
-                            <span className="font-bold text-[#DC1E1E]">{entry.totalPoints} pts</span>
+                      {activeProgramCard.sortedEntries.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-10 px-6 text-center">
+                            <p className="font-display text-base font-bold text-slate-700">
+                              No Result
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                              No participant qualified for any position or grade.
+                            </p>
                           </td>
                         </tr>
-                      ))}
+                      ) : (
+                        activeProgramCard.sortedEntries.map((entry, idx) => (
+                          <tr
+                            key={`${activeProgramCard.result.id}-${entry.registrationId}-${idx}`}
+                            className="hover:bg-slate-50/70"
+                          >
+                            <td className="py-3.5 px-6 font-semibold">
+                              <span
+                                className={
+                                  entry.position === 1
+                                    ? 'text-[#D99B00]'
+                                    : entry.position === 2
+                                    ? 'text-[#6E7F91]'
+                                    : entry.position === 3
+                                    ? 'text-[#C46B30]'
+                                    : 'text-slate-500 font-normal'
+                                }
+                              >
+                                {positionLabel(entry.position)}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-3 font-medium text-slate-900">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                {entry.candidateNames.map((name, nIdx) => {
+                                  const cid = entry.candidateIds[nIdx];
+                                  return cid ? (
+                                    <button
+                                      key={cid}
+                                      type="button"
+                                      onClick={() => openCandidateProfile(cid, 'programmes')}
+                                      className="font-semibold text-slate-900 hover:text-[#DC1E1E] hover:underline cursor-pointer"
+                                    >
+                                      {name}
+                                      {nIdx < entry.candidateNames.length - 1 ? ',' : ''}
+                                    </button>
+                                  ) : (
+                                    <span key={`${name}-${nIdx}`}>{name}</span>
+                                  );
+                                })}
+                              </div>
+                            </td>
+                            <td className="py-3.5 px-3 font-mono-num text-xs font-medium text-slate-600">
+                              {entry.chestNumbers.join(', ')}
+                            </td>
+                            <td className="py-3.5 px-3 text-slate-600">{entry.teamName}</td>
+                            <td className="py-3.5 px-3 font-mono-num text-xs">
+                              <span
+                                className={
+                                  entry.grade === 'A'
+                                    ? 'text-emerald-700 font-semibold'
+                                    : entry.grade === 'B'
+                                    ? 'text-sky-700 font-medium'
+                                    : 'text-slate-400'
+                                }
+                              >
+                                {entry.grade === 'None' ? '—' : `Grade ${entry.grade}`}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-6 text-right font-mono-num text-xs sm:text-sm">
+                              <span className="text-slate-400">
+                                {entry.positionPoints} + {entry.gradePoints} ={' '}
+                              </span>
+                              <span className="font-bold text-[#DC1E1E]">{entry.totalPoints} pts</span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1379,41 +1395,52 @@ export function ResultsPortal() {
                           </p>
                         </div>
 
-                        {/* Center 3-Tile Winner Podium [2nd Silver, 1st Gold (Larger), 3rd Bronze] */}
-                        <div className="flex items-center justify-center gap-3 py-1">
-                          {winner2 ? (
-                            <div
-                              title={`2nd Place: ${winner2.name} (${winner2.points} pts)`}
-                              className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#C5CED8] font-display text-sm font-bold text-white shadow-sm shadow-slate-400/25 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
-                            >
-                              {winner2.initials}
-                            </div>
-                          ) : (
-                            <div className="h-12 w-12 rounded-xl border border-dashed border-slate-200 bg-slate-50/70" />
-                          )}
+                        {/* Center 3-Tile Winner Podium [2nd Silver, 1st Gold (Larger), 3rd Bronze] or No Result Banner */}
+                        {res.entries.length === 0 ? (
+                          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/80 px-4 py-4 text-center">
+                            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                              No Result
+                            </span>
+                            <span className="mt-1 text-[11px] text-slate-500">
+                              No participant qualified for any position or grade.
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-center gap-3 py-1">
+                            {winner2 ? (
+                              <div
+                                title={`2nd Place: ${winner2.name} (${winner2.points} pts)`}
+                                className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#C5CED8] font-display text-sm font-bold text-white shadow-sm shadow-slate-400/25 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
+                              >
+                                {winner2.initials}
+                              </div>
+                            ) : (
+                              <div className="h-12 w-12 rounded-xl border border-dashed border-slate-200 bg-slate-50/70" />
+                            )}
 
-                          {winner1 ? (
-                            <div
-                              title={`1st Place: ${winner1.name} (${winner1.points} pts)`}
-                              className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5B000] font-display text-lg font-bold text-white shadow-md shadow-amber-500/25 transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105"
-                            >
-                              {winner1.initials}
-                            </div>
-                          ) : (
-                            <div className="h-16 w-16 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70" />
-                          )}
+                            {winner1 ? (
+                              <div
+                                title={`1st Place: ${winner1.name} (${winner1.points} pts)`}
+                                className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5B000] font-display text-lg font-bold text-white shadow-md shadow-amber-500/25 transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105"
+                              >
+                                {winner1.initials}
+                              </div>
+                            ) : (
+                              <div className="h-16 w-16 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70" />
+                            )}
 
-                          {winner3 ? (
-                            <div
-                              title={`3rd Place: ${winner3.name} (${winner3.points} pts)`}
-                              className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#C46B30] font-display text-sm font-bold text-white shadow-sm shadow-orange-700/20 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
-                            >
-                              {winner3.initials}
-                            </div>
-                          ) : (
-                            <div className="h-12 w-12 rounded-xl border border-dashed border-slate-200 bg-slate-50/70" />
-                          )}
-                        </div>
+                            {winner3 ? (
+                              <div
+                                title={`3rd Place: ${winner3.name} (${winner3.points} pts)`}
+                                className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#C46B30] font-display text-sm font-bold text-white shadow-sm shadow-orange-700/20 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
+                              >
+                                {winner3.initials}
+                              </div>
+                            ) : (
+                              <div className="h-12 w-12 rounded-xl border border-dashed border-slate-200 bg-slate-50/70" />
+                            )}
+                          </div>
+                        )}
 
                         {/* Bottom Mini Participant Squares + Count */}
                         <div className="flex items-center justify-between gap-2 pt-1">
