@@ -10,23 +10,6 @@ interface NavbarProps {
   onOpenLogin: () => void;
 }
 
-function DefaultFestMark() {
-  return (
-    <svg
-      viewBox="0 0 32 32"
-      fill="none"
-      aria-hidden="true"
-      className="h-7 w-7 shrink-0"
-    >
-      <path d="M4 5C4 3.895 4.895 3 6 3H14C17.314 3 20 5.686 20 9V11H6C4.895 11 4 10.105 4 9V5Z" fill="#EF4444" />
-      <rect x="4" y="13" width="10" height="8" rx="1.5" fill="#FACC15" />
-      <path d="M16 13H26C27.105 13 28 13.895 28 15V19C28 20.105 27.105 21 26 21H16V13Z" fill="#2563EB" />
-      <path d="M4 23H11V29H8C5.791 29 4 27.209 4 25V23Z" fill="#1D4ED8" />
-      <path d="M13 23H28V25C28 27.209 26.209 29 24 29H13V23Z" fill="#EF4444" />
-    </svg>
-  );
-}
-
 export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
   const { session, settings, logout } = useFestival();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -131,7 +114,7 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
               onClick={() => navigateAndClose('home')}
               className="flex items-center gap-2.5 text-center whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer"
             >
-              {hasCustomLogo ? (
+              {hasCustomLogo && (
                 <img
                   src={settings.logoUrl}
                   alt={`${settings.festName} logo`}
@@ -139,8 +122,6 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                   onError={() => setLogoFailed(true)}
                   className="h-8 w-auto max-w-[44px] object-contain rounded-md shrink-0"
                 />
-              ) : (
-                <DefaultFestMark />
               )}
               <span className="font-display text-xl sm:text-2xl font-extrabold tracking-tight uppercase text-black">
                 {shortBrand}

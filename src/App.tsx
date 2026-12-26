@@ -16,12 +16,6 @@ import { AdminDashboard } from './components/AdminDashboard';
 import { TeamLeaderDashboard } from './components/TeamLeaderDashboard';
 import type { PageView } from './types/festival';
 
-const DEFAULT_SITE_FAVICON =
-  'data:image/svg+xml,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M4 5C4 3.895 4.895 3 6 3H14C17.314 3 20 5.686 20 9V11H6C4.895 11 4 10.105 4 9V5Z" fill="#EF4444"/><rect x="4" y="13" width="10" height="8" rx="1.5" fill="#FACC15"/><path d="M16 13H26C27.105 13 28 13.895 28 15V19C28 20.105 27.105 21 26 21H16V13Z" fill="#2563EB"/><path d="M4 23H11V29H8C5.791 29 4 27.209 4 25V23Z" fill="#1D4ED8"/><path d="M13 23H28V25C28 27.209 26.209 29 24 29H13V23Z" fill="#EF4444"/></svg>'
-  );
-
 function PortalShell() {
   const { session, settings } = useFestival();
   const [activePage, setActivePage] = useState<PageView>('home');
@@ -37,17 +31,24 @@ function PortalShell() {
       ogTitle.content = resolvedTitle;
     }
 
-    const resolvedIcon = settings.siteIconUrl?.trim() || settings.logoUrl?.trim() || DEFAULT_SITE_FAVICON;
+    const resolvedIcon = settings.siteIconUrl?.trim() || settings.logoUrl?.trim() || '';
     const rels = ['icon', 'shortcut icon', 'apple-touch-icon'];
-    rels.forEach((rel) => {
-      let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
-      if (!link) {
-        link = document.createElement('link');
-        link.rel = rel;
-        document.head.appendChild(link);
-      }
-      link.href = resolvedIcon;
-    });
+    if (resolvedIcon) {
+      rels.forEach((rel) => {
+        let link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+        if (!link) {
+          link = document.createElement('link');
+          link.rel = rel;
+          document.head.appendChild(link);
+        }
+        link.href = resolvedIcon;
+      });
+    } else {
+      rels.forEach((rel) => {
+        const link = document.querySelector<HTMLLinkElement>(`link[rel="${rel}"]`);
+        if (link) link.remove();
+      });
+    }
   }, [settings.siteTitle, settings.festName, settings.siteIconUrl, settings.logoUrl]);
 
   const renderProtectedGate = (requiredRole: 'admin' | 'team_leader') => (
