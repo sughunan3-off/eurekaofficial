@@ -59,7 +59,7 @@ function formatShortDate(iso?: string): string {
 }
 
 export function PublicPortal({ mode, onNavigate, onOpenLogin }: PublicPortalProps) {
-  const { settings, teams, candidates, programs, results } = useFestival();
+  const { settings, settingsLoaded, teams, candidates, programs, results } = useFestival();
   const [countdown, setCountdown] = useState<CountdownParts>(() => getCountdown(settings.eventStartIso));
 
   // Individual Champion Tracker filters (Overall, Senior, Junior)
@@ -103,20 +103,20 @@ export function PublicPortal({ mode, onNavigate, onOpenLogin }: PublicPortalProp
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-slate-500">
                   <span className="inline-flex items-center gap-1.5 text-cyan-700 font-semibold">
                     <Calendar className="h-3.5 w-3.5" />
-                    {settings.dates}
+                    {settingsLoaded ? settings.dates : 'Loading...'}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1.5 text-slate-600">
                     <MapPin className="h-3.5 w-3.5 text-amber-600" />
-                    {settings.venue}
+                    {settingsLoaded ? settings.venue : 'Loading...'}
                   </span>
                 </div>
 
                 <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-900 leading-[1.08] [text-wrap:balance]">
-                  {settings.festName}
+                  {settingsLoaded ? settings.festName : 'Loading...'}
                 </h1>
 
-                {settings.festivalTheme?.trim() && (
+                {settingsLoaded && settings.festivalTheme?.trim() && (
                   <div className="border-l-2 border-cyan-700 pl-3.5">
                     <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-cyan-700">
                       Festival Theme
@@ -128,7 +128,7 @@ export function PublicPortal({ mode, onNavigate, onOpenLogin }: PublicPortalProp
                 )}
 
                 <p className="max-w-2xl text-base text-slate-600 leading-relaxed">
-                  {settings.tagline}
+                  {settingsLoaded ? settings.tagline : 'Loading...'}
                 </p>
 
                 {/* Quick Actions */}

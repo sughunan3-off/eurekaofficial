@@ -17,13 +17,15 @@ import { TeamLeaderDashboard } from './components/TeamLeaderDashboard';
 import type { PageView } from './types/festival';
 
 function PortalShell() {
-  const { session, settings } = useFestival();
+  const { session, settings, settingsLoaded } = useFestival();
   const [activePage, setActivePage] = useState<PageView>('home');
   const [loginOpen, setLoginOpen] = useState(false);
 
   // Sync website tab title & browser icon (favicon) live with Admin settings
   useEffect(() => {
-    const resolvedTitle = settings.siteTitle?.trim() || settings.festName?.trim() || 'Kalakkam Science & Arts Fest 2026';
+    const resolvedTitle = !settingsLoaded
+      ? 'Loading...'
+      : settings.siteTitle?.trim() || settings.festName?.trim() || 'Loading...';
     document.title = resolvedTitle;
 
     const ogTitle = document.querySelector<HTMLMetaElement>('meta[property="og:title"]');
@@ -31,7 +33,9 @@ function PortalShell() {
       ogTitle.content = resolvedTitle;
     }
 
-    const resolvedIcon = settings.siteIconUrl?.trim() || settings.logoUrl?.trim() || '';
+    const resolvedIcon = settingsLoaded
+      ? settings.siteIconUrl?.trim() || settings.logoUrl?.trim() || ''
+      : '';
     const rels = ['icon', 'shortcut icon', 'apple-touch-icon'];
     if (resolvedIcon) {
       rels.forEach((rel) => {
@@ -49,7 +53,7 @@ function PortalShell() {
         if (link) link.remove();
       });
     }
-  }, [settings.siteTitle, settings.festName, settings.siteIconUrl, settings.logoUrl]);
+  }, [settingsLoaded, settings.siteTitle, settings.festName, settings.siteIconUrl, settings.logoUrl]);
 
   const renderProtectedGate = (requiredRole: 'admin' | 'team_leader') => (
     <div className="relative z-10 mx-auto max-w-lg px-5 py-24 text-center">
@@ -178,7 +182,7 @@ function PortalShell() {
       <footer className="no-print relative z-10 border-t border-slate-200 bg-white/90 backdrop-blur-md">
         <div className="mx-auto max-w-[1380px] px-5 sm:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center gap-2.5">
-            {settings.logoUrl && (
+            {settingsLoaded && settings.logoUrl && (
               <img
                 src={settings.logoUrl}
                 alt={`${settings.festName} logo`}
@@ -186,9 +190,11 @@ function PortalShell() {
                 className="h-6 w-auto max-w-[80px] object-contain"
               />
             )}
-            <span className="font-display font-semibold text-slate-900">{settings.festName}</span>
+            <span className="font-display font-semibold text-slate-900">
+              {settingsLoaded ? settings.festName : 'Loading...'}
+            </span>
             <span className="text-slate-300">·</span>
-            <span>{settings.venue}</span>
+            <span>{settingsLoaded ? settings.venue : 'Loading...'}</span>
           </div>
           <div className="flex flex-wrap items-center gap-5">
             {footerPages.map((p) => (

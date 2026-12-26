@@ -6,7 +6,7 @@ import { formatScheduleDateLong, formatTimeRange } from './AdminScheduleManager'
 import type { ScheduleEntry } from '../types/festival';
 
 export function SchedulesPage() {
-  const { settings, schedules } = useFestival();
+  const { settings, settingsLoaded, schedules } = useFestival();
 
   const [selectedDate, setSelectedDate] = useState<string>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -82,7 +82,7 @@ export function SchedulesPage() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
           <div className="space-y-2">
             <p className="text-xs font-semibold text-[#15803D]">
-              {settings.dates} · {settings.venue}
+              {settingsLoaded ? `${settings.dates} · ${settings.venue}` : 'Loading...'}
             </p>
             <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-950 [text-wrap:balance]">
               Programme Schedule
@@ -94,8 +94,14 @@ export function SchedulesPage() {
 
           <div className="shrink-0 sm:text-right">
             <p className="text-xs font-medium text-slate-500">Scheduled Events</p>
-            <p className="mt-0.5 font-mono-num text-3xl sm:text-4xl font-bold tracking-tight text-slate-950">
-              {schedules.length}
+            <p
+              className={`mt-0.5 font-bold tracking-tight text-slate-950 ${
+                settingsLoaded
+                  ? 'font-mono-num text-3xl sm:text-4xl'
+                  : 'font-display text-xl sm:text-2xl text-slate-400'
+              }`}
+            >
+              {settingsLoaded ? schedules.length : 'Loading...'}
             </p>
           </div>
         </div>
@@ -195,7 +201,11 @@ export function SchedulesPage() {
       </section>
 
       {/* Chronological Day Chapters */}
-      {totalMatched === 0 ? (
+      {!settingsLoaded ? (
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-14 text-center text-sm font-medium text-slate-400 shadow-xs">
+          Loading...
+        </div>
+      ) : totalMatched === 0 ? (
         <div className="rounded-2xl border border-slate-200/90 bg-white p-14 text-center space-y-2.5 shadow-xs">
           <CalendarDays className="mx-auto h-9 w-9 text-slate-300" />
           <p className="font-display text-lg font-bold text-slate-900">No Matching Schedule Slots</p>

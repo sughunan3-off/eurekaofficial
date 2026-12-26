@@ -5,7 +5,7 @@ import { useFestival } from '../context/FestivalContext';
 import type { GalleryCategory, GalleryPhoto } from '../types/festival';
 
 export function GallerySection() {
-  const { gallery, teams, settings } = useFestival();
+  const { gallery, teams, settings, settingsLoaded } = useFestival();
   const [catFilter, setCatFilter] = useState<GalleryCategory | 'All'>('All');
   const [teamFilter, setTeamFilter] = useState<string>('All');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -69,8 +69,14 @@ export function GallerySection() {
         </div>
         <div className="shrink-0 sm:text-right">
           <p className="text-xs font-medium text-slate-500">Photographs</p>
-          <p className="mt-0.5 font-mono-num text-3xl sm:text-4xl font-bold tracking-tight text-slate-950">
-            {approvedPhotos.length}
+          <p
+            className={`mt-0.5 font-bold tracking-tight text-slate-950 ${
+              settingsLoaded
+                ? 'font-mono-num text-3xl sm:text-4xl'
+                : 'font-display text-xl sm:text-2xl text-slate-400'
+            }`}
+          >
+            {settingsLoaded ? approvedPhotos.length : 'Loading...'}
           </p>
         </div>
       </header>
@@ -116,6 +122,11 @@ export function GallerySection() {
       </div>
 
       {/* Editorial Bento Photo Grid */}
+      {!settingsLoaded ? (
+        <div className="mt-8 rounded-2xl border border-slate-200/90 bg-white p-14 text-center text-sm font-medium text-slate-400 shadow-xs">
+          Loading...
+        </div>
+      ) : (
       <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         {approvedPhotos.map((photo, index) => {
           const isFeatured =
@@ -196,6 +207,7 @@ export function GallerySection() {
           </div>
         )}
       </div>
+      )}
 
       {/* Full-Screen Museum Lightbox Viewer */}
       <AnimatePresence>

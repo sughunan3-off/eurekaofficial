@@ -15,7 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
-import type { PageView } from '../types/festival';
+import type { GalleryPhoto, PageView } from '../types/festival';
 
 interface HomePageProps {
   onNavigate: (page: PageView) => void;
@@ -67,8 +67,105 @@ const CATEGORY_ICONS = [Atom, Palette, BookOpen, Mic2, Compass];
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
+interface FeaturedGalleryParallaxProps {
+  photos: GalleryPhoto[];
+  failedImages: Record<string, boolean>;
+  onImageError: (id: string) => void;
+  onOpenGallery: () => void;
+}
+
+function FeaturedGalleryParallax({
+  photos,
+  failedImages,
+  onImageError,
+  onOpenGallery,
+}: FeaturedGalleryParallaxProps) {
+  const gallerySectionRef = useRef<HTMLElement | null>(null);
+  const { scrollYProgress: galleryScroll } = useScroll({
+    target: gallerySectionRef,
+    offset: ['start end', 'end start'],
+  });
+  const colShiftUp = useTransform(galleryScroll, [0, 1], [20, -20]);
+  const colShiftDown = useTransform(galleryScroll, [0, 1], [-16, 18]);
+
+  return (
+    <section ref={gallerySectionRef} className="py-16 border-t border-slate-200/80">
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.2 }}
+        transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
+        className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10"
+      >
+        <div>
+          <p className="text-xs font-semibold text-[#15803D]">Visual Archive</p>
+          <h2 className="mt-1.5 font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 [text-wrap:balance]">
+            Moments Across Campus
+          </h2>
+          <p className="mt-2 max-w-2xl text-sm sm:text-base text-slate-600">
+            Performances, exhibitions, and highlights captured by teams and official photographers.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onOpenGallery}
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#15803D] hover:text-[#166534] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          <span>Open Gallery</span>
+          <ArrowRight className="h-4 w-4" />
+        </button>
+      </motion.div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        {photos.map((photo, idx) => {
+          const parallaxY = idx % 2 === 0 ? colShiftUp : colShiftDown;
+          const broken = failedImages[photo.id];
+          return (
+            <motion.article
+              key={photo.id}
+              style={{ y: parallaxY }}
+              initial={{ opacity: 0, scale: 0.96 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: 0.48, delay: idx * 0.06, ease: EASE_OUT_EXPO }}
+              onClick={onOpenGallery}
+              className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white cursor-pointer"
+            >
+              <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
+                {!broken ? (
+                  <img
+                    src={photo.imageUrl}
+                    alt={photo.title}
+                    referrerPolicy="no-referrer"
+                    onError={() => onImageError(photo.id)}
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center p-5 text-center text-slate-500">
+                    <ImageIcon className="h-8 w-8 opacity-50 mb-2" />
+                    <span className="text-xs font-medium">{photo.title}</span>
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 p-4 text-white">
+                  <p className="text-[11px] font-medium text-white/80">
+                    {photo.eventCategory} · {photo.teamName}
+                  </p>
+                  <h3 className="mt-0.5 font-display text-sm font-semibold leading-snug line-clamp-1">
+                    {photo.title}
+                  </h3>
+                </div>
+              </div>
+            </motion.article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
-  const { session, settings, teams, candidates, programs, gallery } = useFestival();
+  const { session, settings, settingsLoaded, teams, candidates, programs, gallery } = useFestival();
   const isAdmin = session?.role === 'admin';
   const showDashboard = !settings.hidePublicDashboard || isAdmin;
   const showResults = !settings.hidePublicResults || isAdmin;
@@ -96,14 +193,6 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
   });
   const ribbonShiftLeft = useTransform(ribbonScroll, [0, 1], ['2%', '-12%']);
   const ribbonShiftRight = useTransform(ribbonScroll, [0, 1], ['-8%', '5%']);
-
-  const gallerySectionRef = useRef<HTMLElement | null>(null);
-  const { scrollYProgress: galleryScroll } = useScroll({
-    target: gallerySectionRef,
-    offset: ['start end', 'end start'],
-  });
-  const colShiftUp = useTransform(galleryScroll, [0, 1], [20, -20]);
-  const colShiftDown = useTransform(galleryScroll, [0, 1], [-16, 18]);
 
   useEffect(() => {
     setCountdown(getCountdown(settings.eventStartIso));
@@ -172,7 +261,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
           >
             {/* Left: Editorial Copy */}
             <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
-              {settings.logoUrl && (
+              {settingsLoaded && settings.logoUrl && (
                 <motion.div
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -193,11 +282,13 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                 transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
                 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs sm:text-sm text-slate-600"
               >
-                <span className="font-semibold text-[#15803D]">{settings.dates}</span>
+                <span className="font-semibold text-[#15803D]">
+                  {settingsLoaded ? settings.dates : 'Loading...'}
+                </span>
                 <span aria-hidden="true" className="text-slate-300">·</span>
                 <span className="inline-flex items-center gap-1 text-slate-600">
                   <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                  {settings.venue}
+                  {settingsLoaded ? settings.venue : 'Loading...'}
                 </span>
               </motion.div>
 
@@ -208,10 +299,10 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                   transition={{ duration: 0.52, delay: 0.06, ease: EASE_OUT_EXPO }}
                   className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-slate-950 leading-[1.04] [text-wrap:balance]"
                 >
-                  {settings.festName}
+                  {settingsLoaded ? settings.festName : 'Loading...'}
                 </motion.h1>
 
-                {settings.festivalTheme?.trim() && (
+                {settingsLoaded && settings.festivalTheme?.trim() && (
                   <motion.p
                     initial={{ opacity: 0, y: 14 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -229,7 +320,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                 transition={{ duration: 0.5, delay: 0.16, ease: EASE_OUT_EXPO }}
                 className="max-w-xl text-base sm:text-lg text-slate-600 leading-relaxed"
               >
-                {settings.tagline}
+                {settingsLoaded ? settings.tagline : 'Loading...'}
               </motion.p>
 
               {/* Primary Action Row */}
@@ -289,19 +380,23 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
               <div className="flex w-full flex-col justify-between rounded-3xl border border-slate-200/90 bg-white p-7 sm:p-9 shadow-sm shadow-slate-900/5">
                 <div className="space-y-1">
                   <p className="text-xs font-semibold text-[#15803D]">
-                    {countdown.isLive ? 'Festival In Progress' : 'Countdown to Opening'}
+                    {!settingsLoaded
+                      ? 'Loading...'
+                      : countdown.isLive
+                        ? 'Festival In Progress'
+                        : 'Countdown to Opening'}
                   </p>
                   <p className="text-sm text-slate-500">
-                    {settings.sections.join(' · ')}
+                    {settingsLoaded ? settings.sections.join(' · ') : 'Loading...'}
                   </p>
                 </div>
 
                 <div className="my-8 grid grid-cols-4 divide-x divide-slate-200/80 border-y border-slate-200/80 py-6">
                   {[
-                    { label: 'Days', value: countdown.days, accent: false },
-                    { label: 'Hours', value: countdown.hours, accent: false },
-                    { label: 'Mins', value: countdown.minutes, accent: false },
-                    { label: 'Secs', value: countdown.seconds, accent: true },
+                    { label: 'Days', value: settingsLoaded ? countdown.days : '--', accent: false },
+                    { label: 'Hours', value: settingsLoaded ? countdown.hours : '--', accent: false },
+                    { label: 'Mins', value: settingsLoaded ? countdown.minutes : '--', accent: false },
+                    { label: 'Secs', value: settingsLoaded ? countdown.seconds : '--', accent: true },
                   ].map((unit) => (
                     <div key={unit.label} className="px-2 text-center">
                       <motion.div
@@ -324,9 +419,11 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                   <span>
-                    {countdown.isLive
-                      ? 'Events are live across campus stages.'
-                      : `Starts ${formatTargetDate(settings.eventStartIso)}`}
+                    {!settingsLoaded
+                      ? 'Loading...'
+                      : countdown.isLive
+                        ? 'Events are live across campus stages.'
+                        : `Starts ${formatTargetDate(settings.eventStartIso)}`}
                   </span>
                   <button
                     type="button"
@@ -352,35 +449,46 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
             {[
               {
                 label: 'Competing Teams',
-                value: teams.length,
-                detail: 'Active houses this season',
+                value: settingsLoaded ? teams.length : 'Loading...',
+                detail: settingsLoaded ? 'Active houses this season' : 'Loading...',
               },
               {
                 label: 'Registered Candidates',
-                value: candidates.length,
-                detail: 'Across all sections',
+                value: settingsLoaded ? candidates.length : 'Loading...',
+                detail: settingsLoaded ? 'Across all sections' : 'Loading...',
               },
               {
                 label: 'Curated Programs',
-                value: programs.length,
-                detail: 'Individual & group events',
+                value: settingsLoaded ? programs.length : 'Loading...',
+                detail: settingsLoaded ? 'Individual & group events' : 'Loading...',
               },
               {
-                label: settings.homeDisciplinesLabel?.trim() || 'Festival Disciplines',
-                value: settings.homeDisciplinesValue?.trim() || settings.categories.length,
-                detail:
-                  settings.homeDisciplinesDetail?.trim() ||
-                  `${stageVenues.length || 4} active campus stages`,
+                label: settingsLoaded
+                  ? settings.homeDisciplinesLabel?.trim() || 'Festival Disciplines'
+                  : 'Loading...',
+                value: settingsLoaded
+                  ? settings.homeDisciplinesValue?.trim() || settings.categories.length
+                  : 'Loading...',
+                detail: settingsLoaded
+                  ? settings.homeDisciplinesDetail?.trim() ||
+                    `${stageVenues.length || 4} active campus stages`
+                  : 'Loading...',
               },
             ].map((stat, idx) => (
               <div
-                key={stat.label}
+                key={idx}
                 className={`px-6 py-6 sm:px-7 ${
                   idx % 2 === 1 ? 'border-l border-slate-200/80 lg:border-l-0' : ''
                 }`}
               >
                 <p className="text-xs font-medium text-slate-500">{stat.label}</p>
-                <p className="mt-2 font-mono-num text-3xl sm:text-4xl font-bold tracking-tight text-slate-950">
+                <p
+                  className={`mt-2 font-bold tracking-tight text-slate-950 ${
+                    settingsLoaded
+                      ? 'font-mono-num text-3xl sm:text-4xl'
+                      : 'font-display text-xl sm:text-2xl text-slate-400'
+                  }`}
+                >
                   {stat.value}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">{stat.detail}</p>
@@ -395,28 +503,36 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
           aria-hidden="true"
           className="my-4 overflow-hidden border-y border-slate-200/80 py-5 select-none"
         >
-          <motion.div
-            style={{ x: ribbonShiftLeft }}
-            className="flex items-center gap-8 whitespace-nowrap font-display text-lg sm:text-xl font-semibold tracking-tight text-slate-900"
-          >
-            {[...ribbonTerms, ...ribbonTerms].map((term, i) => (
-              <span key={`r1-${i}`} className="inline-flex items-center gap-8">
-                <span className={i % 3 === 0 ? 'text-[#15803D]' : 'text-slate-800'}>{term}</span>
-                <span className="text-slate-300">·</span>
-              </span>
-            ))}
-          </motion.div>
-          <motion.div
-            style={{ x: ribbonShiftRight }}
-            className="mt-2 flex items-center gap-8 whitespace-nowrap text-xs sm:text-sm font-medium text-slate-400"
-          >
-            {[...ribbonTerms, ...ribbonTerms].reverse().map((term, i) => (
-              <span key={`r2-${i}`} className="inline-flex items-center gap-8">
-                <span>{term}</span>
-                <span className="text-slate-200">/</span>
-              </span>
-            ))}
-          </motion.div>
+          {settingsLoaded ? (
+            <>
+              <motion.div
+                style={{ x: ribbonShiftLeft }}
+                className="flex items-center gap-8 whitespace-nowrap font-display text-lg sm:text-xl font-semibold tracking-tight text-slate-900"
+              >
+                {[...ribbonTerms, ...ribbonTerms].map((term, i) => (
+                  <span key={`r1-${i}`} className="inline-flex items-center gap-8">
+                    <span className={i % 3 === 0 ? 'text-[#15803D]' : 'text-slate-800'}>{term}</span>
+                    <span className="text-slate-300">·</span>
+                  </span>
+                ))}
+              </motion.div>
+              <motion.div
+                style={{ x: ribbonShiftRight }}
+                className="mt-2 flex items-center gap-8 whitespace-nowrap text-xs sm:text-sm font-medium text-slate-400"
+              >
+                {[...ribbonTerms, ...ribbonTerms].reverse().map((term, i) => (
+                  <span key={`r2-${i}`} className="inline-flex items-center gap-8">
+                    <span>{term}</span>
+                    <span className="text-slate-200">/</span>
+                  </span>
+                ))}
+              </motion.div>
+            </>
+          ) : (
+            <p className="text-center font-display text-sm font-medium text-slate-400">
+              Loading...
+            </p>
+          )}
         </div>
 
         {/* 2. DISCIPLINES & TRACKS (CLEAN BENTO GRID) */}
@@ -434,7 +550,9 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                 Where Scientific Inquiry Meets Performing Arts
               </h2>
               <p className="mt-2 max-w-2xl text-sm sm:text-base text-slate-600">
-                Explore every active competition track across {settings.festName}—from exhibits and literary sessions to stage performances.
+                {settingsLoaded
+                  ? `Explore every active competition track across ${settings.festName}—from exhibits and literary sessions to stage performances.`
+                  : 'Loading...'}
               </p>
             </div>
             <button
@@ -447,6 +565,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
             </button>
           </motion.div>
 
+          {settingsLoaded ? (
           <div className="grid grid-cols-1 md:grid-cols-6 gap-5">
             {categoryCards.map((cat, idx) => {
               const Icon = cat.Icon;
@@ -522,6 +641,11 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
               );
             })}
           </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-10 text-center text-sm font-medium text-slate-400">
+              Loading...
+            </div>
+          )}
         </section>
 
         {/* 3. COMPETING TEAMS SHOWCASE */}
@@ -554,6 +678,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
             )}
           </motion.div>
 
+          {settingsLoaded ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {teams.map((team, idx) => {
               const memberCount = candidates.filter((c) => c.teamId === team.id).length;
@@ -597,84 +722,21 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
               );
             })}
           </div>
+          ) : (
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-10 text-center text-sm font-medium text-slate-400">
+              Loading...
+            </div>
+          )}
         </section>
 
         {/* 4. FEATURED GALLERY PREVIEW */}
-        {featuredGallery.length > 0 && (
-          <section ref={gallerySectionRef} className="py-16 border-t border-slate-200/80">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.2 }}
-              transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-              className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10"
-            >
-              <div>
-                <p className="text-xs font-semibold text-[#15803D]">Visual Archive</p>
-                <h2 className="mt-1.5 font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-950 [text-wrap:balance]">
-                  Moments Across Campus
-                </h2>
-                <p className="mt-2 max-w-2xl text-sm sm:text-base text-slate-600">
-                  Performances, exhibitions, and highlights captured by teams and official photographers.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => go('gallery')}
-                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#15803D] hover:text-[#166534] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span>Open Gallery</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </motion.div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {featuredGallery.map((photo, idx) => {
-                const parallaxY = idx % 2 === 0 ? colShiftUp : colShiftDown;
-                const broken = failedImages[photo.id];
-                return (
-                  <motion.article
-                    key={photo.id}
-                    style={{ y: parallaxY }}
-                    initial={{ opacity: 0, scale: 0.96 }}
-                    whileInView={{ opacity: 1, scale: 1 }}
-                    viewport={{ once: true, amount: 0.15 }}
-                    transition={{ duration: 0.48, delay: idx * 0.06, ease: EASE_OUT_EXPO }}
-                    onClick={() => go('gallery')}
-                    className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white cursor-pointer"
-                  >
-                    <div className="relative aspect-[4/3] overflow-hidden bg-slate-100">
-                      {!broken ? (
-                        <img
-                          src={photo.imageUrl}
-                          alt={photo.title}
-                          referrerPolicy="no-referrer"
-                          onError={() =>
-                            setFailedImages((prev) => ({ ...prev, [photo.id]: true }))
-                          }
-                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center p-5 text-center text-slate-500">
-                          <ImageIcon className="h-8 w-8 opacity-50 mb-2" />
-                          <span className="text-xs font-medium">{photo.title}</span>
-                        </div>
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent" />
-                      <div className="absolute inset-x-0 bottom-0 p-4 text-white">
-                        <p className="text-[11px] font-medium text-white/80">
-                          {photo.eventCategory} · {photo.teamName}
-                        </p>
-                        <h3 className="mt-0.5 font-display text-sm font-semibold leading-snug line-clamp-1">
-                          {photo.title}
-                        </h3>
-                      </div>
-                    </div>
-                  </motion.article>
-                );
-              })}
-            </div>
-          </section>
+        {settingsLoaded && featuredGallery.length > 0 && (
+          <FeaturedGalleryParallax
+            photos={featuredGallery}
+            failedImages={failedImages}
+            onImageError={(id) => setFailedImages((prev) => ({ ...prev, [id]: true }))}
+            onOpenGallery={() => go('gallery')}
+          />
         )}
 
         {/* 5. CLEAN DARK PORTAL PATHWAYS BANNER */}

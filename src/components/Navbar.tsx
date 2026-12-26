@@ -11,7 +11,7 @@ interface NavbarProps {
 }
 
 export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
-  const { session, settings, logout } = useFestival();
+  const { session, settings, settingsLoaded, logout } = useFestival();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
@@ -100,8 +100,10 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
     onNavigate('home');
   };
 
-  const shortBrand = settings.festName.split(' ')[0] || 'Kalakkam';
-  const hasCustomLogo = Boolean(settings.logoUrl && settings.logoUrl.trim().length > 0 && !logoFailed);
+  const shortBrand = settingsLoaded ? settings.festName.split(' ')[0] || 'Loading...' : 'Loading...';
+  const hasCustomLogo = Boolean(
+    settingsLoaded && settings.logoUrl && settings.logoUrl.trim().length > 0 && !logoFailed
+  );
 
   return (
     <>

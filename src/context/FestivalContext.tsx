@@ -240,6 +240,7 @@ function fileToCompactDataUrl(file: File, maxDim = 96): Promise<string> {
 
 interface FestivalContextValue {
   authReady: boolean;
+  settingsLoaded: boolean;
   session: AuthSession | null;
   cloudSynced: boolean;
   hasLocalEdits: boolean;
@@ -416,6 +417,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   // Live Cloud Firestore state
   const [cloudSettings, setCloudSettings] = useState<FestSettings | null>(null);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [cloudTeams, setCloudTeams] = useState<Team[] | null>(null);
   const [cloudCandidates, setCloudCandidates] = useState<Candidate[] | null>(null);
   const [cloudPrograms, setCloudPrograms] = useState<Program[] | null>(null);
@@ -724,9 +726,11 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
           } else {
             setCloudSettings(null);
           }
+          setSettingsLoaded(true);
         },
         () => {
           // Graceful fallback to seed settings if doc does not exist yet
+          setSettingsLoaded(true);
         }
       )
     );
@@ -2975,6 +2979,7 @@ export function FestivalProvider({ children }: { children: React.ReactNode }) {
 
   const value: FestivalContextValue = {
     authReady,
+    settingsLoaded,
     session,
     cloudSynced: cloudHasData,
     hasLocalEdits,
