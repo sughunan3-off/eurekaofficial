@@ -771,13 +771,13 @@ export function ResultsPortal() {
                     }}
                     className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-[#FDECEC] text-[#DC1E1E] font-semibold'
+                        ? 'bg-[#E8F8EE] text-[#15803D] font-semibold'
                         : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
                     <Icon
                       className={`h-[18px] w-[18px] shrink-0 ${
-                        isActive ? 'text-[#DC1E1E]' : 'text-slate-500'
+                        isActive ? 'text-[#15803D]' : 'text-slate-500'
                       }`}
                     />
                     <span className="truncate">{item.title}</span>
@@ -816,7 +816,7 @@ export function ResultsPortal() {
                           onClick={() => setIndivDivision(div.id)}
                           className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                             indivDivision === div.id
-                              ? 'bg-[#FDECEC] text-[#DC1E1E]'
+                              ? 'bg-[#E8F8EE] text-[#15803D]'
                               : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
                           }`}
                         >
@@ -842,7 +842,7 @@ export function ResultsPortal() {
                         onClick={() => setLeaderboardTab(tab.id)}
                         className={`rounded-full px-4 py-1.5 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer ${
                           active
-                            ? 'bg-white text-[#DC1E1E] font-semibold shadow-xs'
+                            ? 'bg-white text-[#15803D] font-semibold shadow-xs'
                             : 'text-slate-600 font-medium hover:text-slate-900'
                         }`}
                       >
@@ -951,7 +951,7 @@ export function ResultsPortal() {
                         {active && (
                           <motion.span
                             layoutId="results-section-underline"
-                            className="absolute inset-x-0 -bottom-[9px] h-[2.5px] rounded-full bg-[#DC1E1E]"
+                            className="absolute inset-x-0 -bottom-[9px] h-[2.5px] rounded-full bg-[#15803D]"
                           />
                         )}
                       </button>
@@ -974,7 +974,7 @@ export function ResultsPortal() {
                         onClick={() => setSectionLeaderboardTab(mode.id)}
                         className={`rounded-full px-4 py-1 text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
                           active
-                            ? 'bg-white text-[#DC1E1E] shadow-xs'
+                            ? 'bg-white text-[#15803D] shadow-xs'
                             : 'text-slate-600 hover:text-slate-900'
                         }`}
                       >
@@ -1092,9 +1092,9 @@ export function ResultsPortal() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:border-red-300 hover:bg-red-50/40 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:border-emerald-300 hover:bg-[#E8F8EE]/60 hover:text-[#15803D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Printer className="h-3.5 w-3.5 text-[#DC1E1E]" />
+                  <Printer className="h-3.5 w-3.5 text-[#15803D]" />
                   <span>Print Result</span>
                 </button>
               </div>
@@ -1173,7 +1173,7 @@ export function ResultsPortal() {
                                       key={cid}
                                       type="button"
                                       onClick={() => openCandidateProfile(cid, 'programmes')}
-                                      className="font-semibold text-slate-900 hover:text-[#DC1E1E] hover:underline cursor-pointer"
+                                      className="font-semibold text-slate-900 hover:text-[#15803D] hover:underline cursor-pointer"
                                     >
                                       {name}
                                       {nIdx < entry.candidateNames.length - 1 ? ',' : ''}
@@ -1228,14 +1228,14 @@ export function ResultsPortal() {
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search events..."
-                      className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-red-500 focus:outline-none"
+                      className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#15803D] focus:outline-none"
                     />
                   </div>
 
                   {/* Three Filter Select Controls: Date Range, Venue, Section */}
                   <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
                     <label className="relative flex items-center rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:border-slate-300 transition-colors">
-                      <Calendar className="h-3.5 w-3.5 text-[#DC1E1E] mr-2 shrink-0" />
+                      <Calendar className="h-3.5 w-3.5 text-[#15803D] mr-2 shrink-0" />
                       <select
                         aria-label="Filter by date range"
                         value={dateRangeFilter}
@@ -1323,7 +1323,7 @@ export function ResultsPortal() {
                         }}
                         className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                           active
-                            ? 'border border-red-300 bg-red-50 text-[#DC1E1E]'
+                            ? 'border border-emerald-300 bg-[#E8F8EE] text-[#15803D]'
                             : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                         }`}
                       >
@@ -1359,12 +1359,12 @@ export function ResultsPortal() {
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                        className="group w-full text-left rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs hover:shadow-md hover:border-red-200 transition-all flex flex-col justify-between gap-5 cursor-pointer"
+                        className="group w-full text-left rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs hover:shadow-md hover:border-emerald-300 transition-all flex flex-col justify-between gap-5 cursor-pointer"
                       >
                         {/* Card Top: Title + Section & Category Pills + Published Date */}
                         <div className="space-y-2">
                           <div className="flex items-start justify-between gap-3">
-                            <h3 className="font-display text-base font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#DC1E1E] transition-colors">
+                            <h3 className="font-display text-base font-bold text-slate-900 leading-snug line-clamp-2 group-hover:text-[#15803D] transition-colors">
                               {res.programName}
                             </h3>
                             <div className="flex shrink-0 items-center gap-1.5">
@@ -1382,7 +1382,7 @@ export function ResultsPortal() {
                               <span
                                 className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold leading-none whitespace-nowrap ${
                                   isPrimaryCat
-                                    ? 'bg-[#DC1E1E] text-white'
+                                    ? 'bg-[#15803D] text-white'
                                     : 'bg-slate-100 text-slate-600'
                                 }`}
                               >
@@ -1756,7 +1756,7 @@ export function ResultsPortal() {
                                 disabled={isDownloading}
                                 aria-label={`Download Certificate of Merit for ${item.programName}`}
                                 onClick={handleDownloadCertificate}
-                                className="inline-flex items-center gap-2 rounded-xl bg-[#DC1E1E] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-md shadow-red-500/20 hover:bg-red-700 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-70 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
+                                className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-md shadow-emerald-700/20 hover:bg-[#166534] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-70 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
                               >
                                 {isDownloading ? (
                                   <>
@@ -1784,21 +1784,21 @@ export function ResultsPortal() {
               </div>
             </motion.div>
           ) : activeSection === 'profiles' ? (
-            <div className="space-y-6">
-              {/* Top Header with Mode Toggle: Chest No. Box | Search Name */}
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
+            <div className="space-y-7">
+              {/* Top Header with Segmented Mode Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900">
                     Candidates
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
                     {candidateLookupMode === 'chest'
-                      ? 'Enter a chest number to open a candidate profile directly.'
-                      : `Browse and search all ${candidates.length} registered participants.`}
+                      ? 'Look up any participant instantly by chest number.'
+                      : `Showing ${studentProfiles.length} of ${candidates.length} registered participants.`}
                   </p>
                 </div>
 
-                <div className="inline-flex items-center rounded-full border border-slate-200/80 bg-slate-100/90 p-1">
+                <div className="inline-flex items-center rounded-full border border-slate-200/90 bg-slate-100/90 p-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -1807,7 +1807,7 @@ export function ResultsPortal() {
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer ${
                       candidateLookupMode === 'chest'
-                        ? 'bg-white text-[#DC1E1E] font-semibold shadow-xs'
+                        ? 'bg-[#E8F8EE] text-[#15803D] font-semibold'
                         : 'text-slate-600 font-medium hover:text-slate-900'
                     }`}
                   >
@@ -1823,7 +1823,7 @@ export function ResultsPortal() {
                     }}
                     className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer ${
                       candidateLookupMode === 'search'
-                        ? 'bg-white text-[#DC1E1E] font-semibold shadow-xs'
+                        ? 'bg-[#E8F8EE] text-[#15803D] font-semibold'
                         : 'text-slate-600 font-medium hover:text-slate-900'
                     }`}
                   >
@@ -1836,200 +1836,260 @@ export function ResultsPortal() {
               {candidateLookupMode === 'chest' ? (
                 <motion.div
                   key="candidate-chest-lookup"
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                  className="mx-auto max-w-lg rounded-3xl border border-slate-200/80 bg-white p-7 sm:p-10 shadow-sm shadow-slate-900/4 text-center"
+                  transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+                  className="mx-auto max-w-xl overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/5"
                 >
-                  <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#FDECEC] text-[#DC1E1E]">
-                    <Hash className="h-7 w-7" />
-                  </div>
-                  <h3 className="mt-4 font-display text-xl font-bold text-slate-900">
-                    Open Candidate Profile
-                  </h3>
-                  <p className="mt-1.5 text-sm text-slate-500">
-                    Type the candidate&apos;s chest number to view their results, points, and certificates.
-                  </p>
+                  {/* Subtle Podium-Palette Accent Bar */}
+                  <div className="h-1.5 w-full bg-gradient-to-r from-[#C5CED8] via-[#F5B000] to-[#C46B30]" />
 
-                  <form onSubmit={handleChestLookup} className="mt-6 space-y-3">
-                    <div className="flex flex-col sm:flex-row gap-2.5">
-                      <input
-                        type="text"
-                        autoFocus
-                        value={chestLookupInput}
-                        onChange={(e) => {
-                          setChestLookupInput(e.target.value);
-                          if (chestLookupError) setChestLookupError('');
-                        }}
-                        placeholder="Enter chest number (e.g. 113)"
-                        aria-label="Chest number"
-                        className="flex-1 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-center sm:text-left font-mono-num text-base font-semibold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:border-[#DC1E1E] focus:bg-white focus:outline-none focus:ring-2 focus:ring-red-100 transition-all"
-                      />
-                      <button
-                        type="submit"
-                        className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#DC1E1E] px-6 py-3 text-sm font-semibold text-white shadow-sm shadow-red-600/20 hover:bg-red-700 active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
-                      >
-                        <span>View Profile</span>
-                      </button>
+                  <div className="p-7 sm:p-10 text-center">
+                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#E8F8EE] text-[#15803D] ring-4 ring-emerald-50/70">
+                      <Hash className="h-7 w-7" />
                     </div>
+                    <h3 className="mt-5 font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+                      Open Candidate Profile
+                    </h3>
+                    <p className="mt-1.5 text-sm text-slate-500 max-w-sm mx-auto">
+                      Enter a chest number to inspect points, rankings, programme entries, and merit certificates.
+                    </p>
 
-                    {chestLookupError && (
-                      <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
-                        {chestLookupError}{' '}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCandidateLookupMode('search');
-                            setChestLookupError('');
-                            setTimeout(() => nameSearchInputRef.current?.focus(), 40);
+                    <form onSubmit={handleChestLookup} className="mt-7 space-y-3">
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-2xl sm:rounded-full border border-slate-200 bg-slate-50/70 p-1.5 focus-within:border-[#15803D] focus-within:bg-white focus-within:ring-4 focus-within:ring-emerald-100/70 transition-all">
+                        <input
+                          type="text"
+                          autoFocus
+                          value={chestLookupInput}
+                          onChange={(e) => {
+                            setChestLookupInput(e.target.value);
+                            if (chestLookupError) setChestLookupError('');
                           }}
-                          className="underline font-semibold hover:text-red-900 cursor-pointer"
+                          placeholder="Chest number (e.g. 113)"
+                          aria-label="Chest number"
+                          className="flex-1 bg-transparent px-4 py-2.5 text-center sm:text-left font-mono-num text-base font-bold text-slate-900 placeholder:font-sans placeholder:font-normal placeholder:text-slate-400 focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          className="inline-flex items-center justify-center gap-2 rounded-xl sm:rounded-full bg-[#15803D] px-6 py-2.5 text-sm font-semibold text-white shadow-sm shadow-emerald-700/20 hover:bg-[#166534] active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
                         >
-                          Search by name instead
+                          <span>View Profile</span>
                         </button>
                       </div>
-                    )}
-                  </form>
 
-                  <p className="mt-5 text-xs text-slate-400">
-                    {candidates.length} registered {candidates.length === 1 ? 'candidate' : 'candidates'} · Don&apos;t know the chest number? Use{' '}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCandidateLookupMode('search');
-                        setChestLookupError('');
-                        setTimeout(() => nameSearchInputRef.current?.focus(), 40);
-                      }}
-                      className="font-semibold text-[#DC1E1E] hover:underline cursor-pointer"
-                    >
-                      Search Name
-                    </button>
-                    .
-                  </p>
+                      {chestLookupError && (
+                        <div className="rounded-xl border border-red-200 bg-red-50/90 px-4 py-2.5 text-xs font-medium text-red-700">
+                          {chestLookupError}{' '}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCandidateLookupMode('search');
+                              setChestLookupError('');
+                              setTimeout(() => nameSearchInputRef.current?.focus(), 40);
+                            }}
+                            className="underline font-semibold hover:text-red-900 cursor-pointer"
+                          >
+                            Search by name instead
+                          </button>
+                        </div>
+                      )}
+                    </form>
+
+                    <div className="mt-7 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-100 pt-5 text-xs text-slate-500">
+                      <span>
+                        <strong className="font-mono-num font-bold text-slate-900">{candidates.length}</strong>{' '}
+                        {candidates.length === 1 ? 'Candidate' : 'Candidates'}
+                      </span>
+                      <span className="h-1 w-1 rounded-full bg-slate-300" />
+                      <span>
+                        <strong className="font-mono-num font-bold text-slate-900">{teams.length}</strong>{' '}
+                        {teams.length === 1 ? 'Team' : 'Teams'}
+                      </span>
+                      <span className="h-1 w-1 rounded-full bg-slate-300" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCandidateLookupMode('search');
+                          setChestLookupError('');
+                          setTimeout(() => nameSearchInputRef.current?.focus(), 40);
+                        }}
+                        className="font-semibold text-[#15803D] hover:underline cursor-pointer"
+                      >
+                        Browse all by name
+                      </button>
+                    </div>
+                  </div>
                 </motion.div>
               ) : (
                 <>
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                    <div className="md:col-span-6 relative">
-                      <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                      <input
-                        ref={nameSearchInputRef}
-                        type="text"
-                        value={profileSearch}
-                        onChange={(e) => setProfileSearch(e.target.value)}
-                        placeholder="Search candidate name, chest number, or team..."
-                        className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-red-500 focus:outline-none"
-                      />
-                    </div>
-                <div className="md:col-span-3">
-                  <select
-                    aria-label="Filter profiles by team"
-                    value={profileTeamFilter}
-                    onChange={(e) => setProfileTeamFilter(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-red-500 focus:outline-none"
-                  >
-                    <option value="All">All Teams</option>
-                    {teams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="md:col-span-3">
-                  <select
-                    aria-label="Filter profiles by section"
-                    value={profileSectionFilter}
-                    onChange={(e) => setProfileSectionFilter(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-red-500 focus:outline-none"
-                  >
-                    <option value="All">All Sections</option>
-                    {sectionOptions.map((sec) => (
-                      <option key={sec} value={sec}>
-                        {sec}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {studentProfiles.map((profile) => (
-                  <button
-                    key={profile.candidate.id}
-                    type="button"
-                    onClick={() => openCandidateProfile(profile.candidate.id, 'profiles')}
-                    className="w-full text-left rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xs hover:shadow-md hover:border-red-200 transition-all flex flex-col justify-between gap-4 cursor-pointer"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3.5 min-w-0">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#DC1E1E] via-[#EA580C] to-[#F59E0B] font-display text-sm font-bold text-white shadow-sm">
-                          {getInitials(profile.candidate.name)}
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="font-display text-base font-bold text-slate-900 truncate">
-                            {profile.candidate.name}
-                          </h3>
-                          <p className="mt-0.5 text-xs text-slate-500 truncate">
-                            <span className="font-mono-num font-semibold text-slate-700">
-                              {profile.candidate.chestNumber}
-                            </span>
-                            <span className="mx-1.5">·</span>
-                            <span>{profile.teamName}</span>
-                            <span className="mx-1.5">·</span>
-                            <span>{profile.candidate.section}</span>
-                          </p>
-                        </div>
+                  {/* Unified Filter Bar */}
+                  <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs">
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+                      <div className="md:col-span-6 relative">
+                        <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                        <input
+                          ref={nameSearchInputRef}
+                          type="text"
+                          value={profileSearch}
+                          onChange={(e) => setProfileSearch(e.target.value)}
+                          placeholder="Search name, chest number, or team..."
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-4 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#15803D] focus:bg-white focus:outline-none transition-colors"
+                        />
                       </div>
-
-                      <div className="text-right shrink-0">
-                        <div className="font-mono-num text-lg font-bold text-[#DC1E1E]">
-                          {profile.totalPoints}
-                        </div>
-                        <div className="text-[11px] text-slate-500">pts · #{profile.overallRank}</div>
+                      <div className="md:col-span-3">
+                        <select
+                          aria-label="Filter profiles by team"
+                          value={profileTeamFilter}
+                          onChange={(e) => setProfileTeamFilter(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-700 focus:border-[#15803D] focus:bg-white focus:outline-none transition-colors"
+                        >
+                          <option value="All">All Teams</option>
+                          {teams.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="md:col-span-3">
+                        <select
+                          aria-label="Filter profiles by section"
+                          value={profileSectionFilter}
+                          onChange={(e) => setProfileSectionFilter(e.target.value)}
+                          className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm font-medium text-slate-700 focus:border-[#15803D] focus:bg-white focus:outline-none transition-colors"
+                        >
+                          <option value="All">All Sections</option>
+                          {sectionOptions.map((sec) => (
+                            <option key={sec} value={sec}>
+                              {sec}
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     </div>
+                  </div>
 
-                    {profile.awards.length > 0 ? (
-                      <div className="border-t border-slate-100 pt-3 space-y-1.5">
-                        {profile.awards.slice(0, 3).map((aw, idx) => (
-                          <div
-                            key={`${profile.candidate.id}-aw-${idx}`}
-                            className="flex items-center justify-between gap-2 text-xs"
-                          >
-                            <span className="inline-flex items-center gap-1.5 text-slate-700 truncate">
-                              <Award className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                              <span className="truncate font-medium">{aw.programName}</span>
-                              <span className="text-slate-400">({aw.itemType})</span>
-                            </span>
-                            <span className="font-mono-num text-slate-600 shrink-0">
-                              {aw.position > 0 ? `${positionLabel(aw.position)}` : ''}
-                              {aw.grade !== 'None' ? `${aw.position > 0 ? ' · ' : ''}Grade ${aw.grade}` : ''}
+                  {/* Redesigned Candidate Roster Cards */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    {studentProfiles.map((profile) => {
+                      const rank = profile.overallRank;
+                      const isTop3 = rank > 0 && rank <= 3 && profile.totalPoints > 0;
+                      const avatarClass =
+                        rank === 1 && profile.totalPoints > 0
+                          ? 'bg-[#FFF8E1] text-[#B88200] ring-2 ring-[#F5B000]/60'
+                          : rank === 2 && profile.totalPoints > 0
+                            ? 'bg-slate-100 text-slate-600 ring-2 ring-[#C5CED8]'
+                            : rank === 3 && profile.totalPoints > 0
+                              ? 'bg-orange-50 text-[#A85622] ring-2 ring-[#C46B30]/60'
+                              : 'bg-[#E8F8EE] text-[#15803D] ring-1 ring-emerald-100';
+
+                      return (
+                        <button
+                          key={profile.candidate.id}
+                          type="button"
+                          onClick={() => openCandidateProfile(profile.candidate.id, 'profiles')}
+                          className="group w-full text-left rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-2xs hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-300 transition-all flex flex-col justify-between gap-3.5 cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3.5 min-w-0">
+                              <div
+                                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-display text-sm font-bold transition-transform duration-200 group-hover:scale-105 ${avatarClass}`}
+                              >
+                                {getInitials(profile.candidate.name)}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <h3 className="font-display text-[15px] font-bold text-slate-900 truncate group-hover:text-[#15803D] transition-colors">
+                                    {profile.candidate.name}
+                                  </h3>
+                                  {isTop3 && (
+                                    <span
+                                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold leading-none ${
+                                        rank === 1
+                                          ? 'bg-[#F5B000] text-white'
+                                          : rank === 2
+                                            ? 'bg-[#C5CED8] text-slate-800'
+                                            : 'bg-[#C46B30] text-white'
+                                      }`}
+                                    >
+                                      #{rank}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500">
+                                  <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-slate-700">
+                                    {profile.candidate.chestNumber}
+                                  </span>
+                                  <span className="font-medium text-slate-600 truncate">
+                                    {profile.teamName}
+                                  </span>
+                                  <span className="text-slate-300">•</span>
+                                  <span>{profile.candidate.section}</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0 pl-2">
+                              <div className="font-mono-num text-xl font-bold leading-none text-[#DC1E1E]">
+                                {profile.totalPoints}
+                              </div>
+                              <div className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                                pts {!isTop3 && profile.totalPoints > 0 ? `· #${rank}` : ''}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                            {profile.awards.length > 0 ? (
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                {profile.awards.slice(0, 2).map((aw, idx) => (
+                                  <span
+                                    key={`${profile.candidate.id}-aw-${idx}`}
+                                    className="inline-flex items-center gap-1 rounded-full bg-slate-50 border border-slate-200/80 px-2.5 py-0.5 text-[11px] text-slate-700 max-w-[200px]"
+                                  >
+                                    <span
+                                      className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                                        aw.position === 1
+                                          ? 'bg-[#F5B000]'
+                                          : aw.position === 2
+                                            ? 'bg-[#94A3B8]'
+                                            : aw.position === 3
+                                              ? 'bg-[#C46B30]'
+                                              : 'bg-emerald-500'
+                                      }`}
+                                    />
+                                    <span className="truncate font-medium">{aw.programName}</span>
+                                  </span>
+                                ))}
+                                {profile.awards.length > 2 && (
+                                  <span className="text-[11px] font-medium text-slate-400">
+                                    +{profile.awards.length - 2} more
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <span className="text-xs text-slate-400">
+                                {profile.participations.length > 0
+                                  ? `${profile.participations.length} participated ${
+                                      profile.participations.length === 1 ? 'programme' : 'programmes'
+                                    }`
+                                  : 'No scored results yet'}
+                              </span>
+                            )}
+                            <span className="text-[11px] font-semibold text-slate-400 group-hover:text-[#15803D] transition-colors shrink-0">
+                              View →
                             </span>
                           </div>
-                        ))}
-                        {profile.awards.length > 3 && (
-                          <p className="text-[11px] text-slate-400">
-                            +{profile.awards.length - 3} more event results
-                          </p>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="border-t border-slate-100 pt-3 text-xs text-slate-400">
-                        {profile.participations.length > 0
-                          ? `${profile.participations.length} participated programme(s) · Click to view profile`
-                          : 'Registered participant · Click to view profile'}
+                        </button>
+                      );
+                    })}
+
+                    {studentProfiles.length === 0 && (
+                      <div className="col-span-full rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+                        No candidates match your current search or filters.
                       </div>
                     )}
-                  </button>
-                ))}
-
-                  {studentProfiles.length === 0 && (
-                    <div className="col-span-full rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
-                      No candidates match your current search or filters.
-                    </div>
-                  )}
-                </div>
+                  </div>
                 </>
               )}
             </div>

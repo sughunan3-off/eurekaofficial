@@ -44,6 +44,7 @@ export function AdminContestantsManager() {
   const [selectedTeamId, setSelectedTeamId] = useState<string>(teams[0]?.id || '');
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>([]);
   const [candidatePickerSearch, setCandidatePickerSearch] = useState('');
+  const [searchAllTeams, setSearchAllTeams] = useState(false);
   const [adminOverride, setAdminOverride] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -79,40 +80,57 @@ export function AdminContestantsManager() {
   const teamMap = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   const programMap = useMemo(() => new Map(programs.map((p) => [p.id, p])), [programs]);
 
-  // Candidates available for the currently selected team & program in the simple editor
+  // Candidates available for the currently selected team (or all teams) & program in the editor
   const eligibleTeamCandidates = useMemo(() => {
-    if (!activeTeam) return [];
+    const isCrossTeam = searchAllTeams && !editingRegId;
+    if (!isCrossTeam && !activeTeam) return [];
     const reqSec = (activeProgram?.section || 'General').trim().toLowerCase();
     const enforceSec = !adminOverride && reqSec !== 'general';
     const q = candidatePickerSearch.trim().toLowerCase();
 
     return candidates
       .filter((c) => {
-        if (c.teamId !== activeTeam.id) return false;
+        if (!isCrossTeam && c.teamId !== activeTeam?.id) return false;
         if (enforceSec && c.section.trim().toLowerCase() !== reqSec) return false;
         if (!q) return true;
+        const candTeam = teamMap.get(c.teamId);
         return (
           c.name.toLowerCase().includes(q) ||
           c.chestNumber.toLowerCase().includes(q) ||
-          c.section.toLowerCase().includes(q)
+          c.section.toLowerCase().includes(q) ||
+          (candTeam?.name || '').toLowerCase().includes(q) ||
+          (candTeam?.code || '').toLowerCase().includes(q)
         );
       })
       .sort((a, b) => a.chestNumber.localeCompare(b.chestNumber, undefined, { numeric: true }));
-  }, [candidates, activeTeam, activeProgram, adminOverride, candidatePickerSearch]);
+  }, [candidates, activeTeam, activeProgram, adminOverride, candidatePickerSearch, searchAllTeams, editingRegId, teamMap]);
 
   const alreadyInThisProgramIds = useMemo(() => {
-    if (!activeProgram || !activeTeam) return new Set<string>();
+    if (!activeProgram) return new Set<string>();
     const set = new Set<string>();
     registrations.forEach((r) => {
-      if (r.programId === activeProgram.id && r.teamId === activeTeam.id && r.id !== editingRegId) {
+      if (r.programId === activeProgram.id && r.id !== editingRegId) {
         r.candidateIds.forEach((cid) => set.add(cid));
       }
     });
     return set;
-  }, [registrations, activeProgram, activeTeam, editingRegId]);
+  }, [registrations, activeProgram, editingRegId]);
 
   const toggleCandidateSelection = (candidateId: string) => {
     if (!activeProgram) return;
+    const clickedCand = candidates.find((c) => c.id === candidateId);
+
+    // When searching across all teams, selecting a candidate automatically targets their team
+    if (searchAllTeams && !editingRegId && clickedCand && clickedCand.teamId !== activeTeam?.id) {
+      const nextTeam = teamMap.get(clickedCand.teamId);
+      setSelectedTeamId(clickedCand.teamId);
+      setSelectedCandidateIds([candidateId]);
+      if (nextTeam && selectedCandidateIds.length > 0) {
+        notify(`Switched team to ${nextTeam.name} for ${clickedCand.name}.`, 'info');
+      }
+      return;
+    }
+
     if (activeProgram.itemType === 'Individual') {
       setSelectedCandidateIds((prev) => (prev[0] === candidateId ? [] : [candidateId]));
       return;
@@ -144,6 +162,7 @@ export function AdminContestantsManager() {
     setSelectedTeamId(reg.teamId);
     setSelectedCandidateIds([...reg.candidateIds]);
     setCandidatePickerSearch('');
+    setSearchAllTeams(false);
     setAdminOverride(false);
     setSubTab('manage');
     requestAnimationFrame(() => {
@@ -376,20 +395,55 @@ export function AdminContestantsManager() {
 
             {/* Candidate Picker */}
             <div className="space-y-2.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-slate-700">
-                  Select Contestant{activeProgram?.itemType === 'Group' ? 's' : ''} from {activeTeam?.name || 'Team'}{' '}
-                  <span className="font-mono-num text-cyan-700">
-                    ({selectedCandidateIds.length} selected)
-                  </span>
-                </label>
-                <div className="relative w-full sm:w-64">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="text-xs font-semibold text-slate-700">
+                    Select Contestant{activeProgram?.itemType === 'Group' ? 's' : ''} from{' '}
+                    {searchAllTeams && !editingRegId ? 'All Teams' : activeTeam?.name || 'Team'}{' '}
+                    <span className="font-mono-num text-cyan-700">
+                      ({selectedCandidateIds.length} selected)
+                    </span>
+                  </label>
+
+                  {!editingRegId && (
+                    <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-medium">
+                      <button
+                        type="button"
+                        onClick={() => setSearchAllTeams(false)}
+                        className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                          !searchAllTeams
+                            ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        This Team
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSearchAllTeams(true)}
+                        className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                          searchAllTeams
+                            ? 'bg-cyan-700 text-white shadow-2xs font-semibold'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        All Teams
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="relative w-full lg:w-72">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                   <input
                     type="text"
                     value={candidatePickerSearch}
                     onChange={(e) => setCandidatePickerSearch(e.target.value)}
-                    placeholder="Filter by name or chest no..."
+                    placeholder={
+                      searchAllTeams && !editingRegId
+                        ? 'Search name, chest no, or team...'
+                        : 'Filter by name or chest no...'
+                    }
                     className="w-full rounded-lg border border-slate-300 bg-slate-50 py-1.5 pl-8 pr-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none"
                   />
                 </div>
@@ -397,9 +451,12 @@ export function AdminContestantsManager() {
 
               {eligibleTeamCandidates.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50/70 px-4 py-6 text-center text-xs text-slate-500">
-                  No matching candidates found in {activeTeam?.name || 'this team'}
+                  No matching candidates found{' '}
+                  {searchAllTeams && !editingRegId
+                    ? 'across any team'
+                    : `in ${activeTeam?.name || 'this team'}`}
                   {!adminOverride && activeProgram && (activeProgram.section || 'General').toLowerCase() !== 'general'
-                    ? ` for the ${activeProgram.section} section. Check "Admin override" above to see all team members.`
+                    ? ` for the ${activeProgram.section} section. Check "Admin override" above to see all sections.`
                     : '.'}
                 </div>
               ) : (
@@ -407,6 +464,7 @@ export function AdminContestantsManager() {
                   {eligibleTeamCandidates.map((cand) => {
                     const isSelected = selectedCandidateIds.includes(cand.id);
                     const alreadyIn = alreadyInThisProgramIds.has(cand.id);
+                    const candTeam = teamMap.get(cand.teamId);
                     const counts = getCandidateRegistrationCounts(cand.id, registrations, editingRegId || undefined);
                     return (
                       <button
@@ -423,7 +481,14 @@ export function AdminContestantsManager() {
                         }`}
                       >
                         <div className="min-w-0">
-                          <p className="text-xs font-semibold truncate">{cand.name}</p>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <p className="text-xs font-semibold truncate">{cand.name}</p>
+                            {searchAllTeams && !editingRegId && candTeam && (
+                              <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                {candTeam.name}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[11px] font-mono-num text-slate-500 mt-0.5">
                             {cand.chestNumber} · {cand.section} · I:{counts.individualCount}/{settings.maxIndividualItems} G:{counts.groupCount}/{settings.maxGroupItems}
                           </p>

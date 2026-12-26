@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { CalendarDays, Clock, MapPin, Search, Tag } from 'lucide-react';
+import { motion } from 'motion/react';
+import { CalendarDays, Clock, MapPin, Search, X } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
 import { formatScheduleDateLong, formatTimeRange } from './AdminScheduleManager';
 import type { ScheduleEntry } from '../types/festival';
@@ -61,38 +62,54 @@ export function SchedulesPage() {
     [filteredGrouped]
   );
 
+  const hasActiveFilters =
+    selectedDate !== 'ALL' ||
+    selectedCategory !== 'ALL' ||
+    selectedStage !== 'ALL' ||
+    searchQuery.trim().length > 0;
+
+  const clearFilters = () => {
+    setSelectedDate('ALL');
+    setSelectedCategory('ALL');
+    setSelectedStage('ALL');
+    setSearchQuery('');
+  };
+
   return (
-    <main className="relative z-10 mx-auto max-w-[1180px] px-4 sm:px-6 lg:px-8 pt-8 pb-24 space-y-8">
-      {/* Page Header */}
-      <header className="space-y-3 border-b border-slate-200 pb-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1.5">
-            <p className="text-xs font-semibold uppercase tracking-widest text-[#DC1E1E]">
+    <main className="relative z-10 mx-auto max-w-[1160px] px-5 sm:px-8 pt-10 pb-24 space-y-8">
+      {/* Editorial Page Header */}
+      <header className="space-y-6 border-b border-slate-200/90 pb-8">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-[#15803D]">
               {settings.dates} · {settings.venue}
             </p>
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900">
-              Festival Programme Schedule
+            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight text-slate-950 [text-wrap:balance]">
+              Programme Schedule
             </h1>
-            <p className="text-sm text-slate-600 max-w-2xl">
-              {settings.tagline} — Explore every ceremony, competition, and stage event arranged in strict chronological order.
+            <p className="text-sm sm:text-base text-slate-600 max-w-2xl leading-relaxed">
+              Every ceremony, competition, and stage event arranged chronologically across campus venues.
             </p>
           </div>
-          <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-right shadow-xs">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Scheduled Events</p>
-            <p className="font-mono-num text-2xl font-bold text-slate-900">{schedules.length}</p>
+
+          <div className="shrink-0 sm:text-right">
+            <p className="text-xs font-medium text-slate-500">Scheduled Events</p>
+            <p className="mt-0.5 font-mono-num text-3xl sm:text-4xl font-bold tracking-tight text-slate-950">
+              {schedules.length}
+            </p>
           </div>
         </div>
 
-        {/* Day Selector Strip */}
+        {/* Day Selector Tabs */}
         {uniqueDates.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-2">
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <button
               type="button"
               onClick={() => setSelectedDate('ALL')}
-              className={`rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`relative rounded-full px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedDate === 'ALL'
-                  ? 'bg-[#DC1E1E] text-white shadow-xs'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:border-red-300 hover:text-slate-950'
+                  ? 'bg-[#E8F8EE] text-[#15803D]'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
               }`}
             >
               All Days ({schedules.length})
@@ -105,10 +122,10 @@ export function SchedulesPage() {
                   key={d}
                   type="button"
                   onClick={() => setSelectedDate(d)}
-                  className={`rounded-xl px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`rounded-full px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'bg-[#DC1E1E] text-white shadow-xs'
-                      : 'border border-slate-200 bg-white text-slate-700 hover:border-red-300 hover:text-slate-950'
+                      ? 'bg-[#E8F8EE] text-[#15803D]'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
                   }`}
                 >
                   Day {String(idx + 1).padStart(2, '0')} · {d} ({count})
@@ -119,8 +136,8 @@ export function SchedulesPage() {
         )}
       </header>
 
-      {/* Filter Bar */}
-      <section className="rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-xs backdrop-blur-md">
+      {/* Clean Search & Filter Bar */}
+      <section className="rounded-2xl border border-slate-200/90 bg-white p-3.5 sm:p-4 shadow-xs">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div className="relative md:col-span-5">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -129,7 +146,7 @@ export function SchedulesPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search programme, stage, or note..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#DC1E1E] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#15803D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/15"
             />
           </div>
 
@@ -138,7 +155,7 @@ export function SchedulesPage() {
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
               aria-label="Filter by category"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#DC1E1E] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:border-[#15803D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/15"
             >
               <option value="ALL">All Categories</option>
               {uniqueCategories.map((c) => (
@@ -149,12 +166,12 @@ export function SchedulesPage() {
             </select>
           </div>
 
-          <div className="md:col-span-4">
+          <div className="md:col-span-4 flex items-center gap-2">
             <select
               value={selectedStage}
               onChange={(e) => setSelectedStage(e.target.value)}
               aria-label="Filter by stage"
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#DC1E1E] focus:bg-white focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:border-[#15803D] focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/15"
             >
               <option value="ALL">All Stages &amp; Venues</option>
               {uniqueStages.map((st) => (
@@ -163,86 +180,104 @@ export function SchedulesPage() {
                 </option>
               ))}
             </select>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                aria-label="Clear filters"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition-colors hover:border-emerald-300 hover:bg-[#E8F8EE] hover:text-[#15803D] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
       </section>
 
-      {/* Chronological Timeline List */}
+      {/* Chronological Day Chapters */}
       {totalMatched === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-14 text-center space-y-2 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-14 text-center space-y-2.5 shadow-xs">
           <CalendarDays className="mx-auto h-9 w-9 text-slate-300" />
           <p className="font-display text-lg font-bold text-slate-900">No Matching Schedule Slots</p>
           <p className="text-sm text-slate-500">
             Try clearing your search or selecting another day or stage.
           </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-2 inline-flex items-center rounded-full bg-[#E8F8EE] px-4 py-2 text-xs font-semibold text-[#15803D] hover:bg-emerald-100 transition-colors cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-8">
-          {filteredGrouped.map(([dateKey, items]) => {
+          {filteredGrouped.map(([dateKey, items], groupIdx) => {
             const globalDayIndex = Math.max(0, uniqueDates.indexOf(dateKey));
             return (
-              <section
+              <motion.section
                 key={dateKey}
-                className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: groupIdx * 0.05 }}
+                className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs"
               >
-                {/* Day Chapter Header */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-900 px-6 py-4 text-white">
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-[#DC1E1E] font-mono-num text-xs font-bold text-white">
+                {/* Light Editorial Chapter Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/70 px-6 py-4">
+                  <div className="flex items-center gap-3.5">
+                    <span className="inline-flex h-9 min-w-[44px] items-center justify-center rounded-xl bg-[#E8F8EE] px-2.5 font-mono-num text-xs font-bold text-[#15803D]">
                       D{String(globalDayIndex + 1).padStart(2, '0')}
                     </span>
-                    <div>
-                      <h2 className="font-display text-base sm:text-lg font-bold tracking-tight">
-                        {formatScheduleDateLong(dateKey)}
-                      </h2>
-                    </div>
+                    <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-950">
+                      {formatScheduleDateLong(dateKey)}
+                    </h2>
                   </div>
-                  <span className="font-mono-num text-xs text-slate-300">
+                  <span className="font-mono-num text-xs font-medium text-slate-500">
                     {items.length} {items.length === 1 ? 'programme' : 'programmes'}
                   </span>
                 </div>
 
-                {/* Chronological Event Rows */}
+                {/* Clean Unboxed Timetable Rows */}
                 <div className="divide-y divide-slate-100">
                   {items.map((item) => (
                     <div
                       key={item.id}
-                      className="grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-4 px-6 py-4 hover:bg-slate-50/70 transition-colors items-start"
+                      className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-4 px-6 py-4.5 transition-colors hover:bg-[#E8F8EE]/30 items-start"
                     >
                       {/* Time Column */}
-                      <div className="md:col-span-3 flex items-center gap-2 font-mono-num text-xs sm:text-sm font-bold text-slate-900 pt-0.5">
-                        <Clock className="h-4 w-4 text-[#DC1E1E] shrink-0" />
+                      <div className="md:col-span-3 flex items-center gap-2 font-mono-num text-xs sm:text-sm font-semibold text-slate-900 pt-0.5">
+                        <Clock className="h-4 w-4 text-[#15803D] shrink-0" />
                         <span>{formatTimeRange(item.startTime, item.endTime)}</span>
                       </div>
 
                       {/* Programme Details */}
                       <div className="md:col-span-5 space-y-1">
-                        <h3 className="font-display text-base font-bold text-slate-900 leading-snug">
+                        <h3 className="font-display text-base font-bold text-slate-950 leading-snug">
                           {item.programName}
                         </h3>
-                        {item.notes && <p className="text-xs text-slate-500 leading-relaxed">{item.notes}</p>}
+                        {item.notes && (
+                          <p className="text-xs text-slate-500 leading-relaxed">{item.notes}</p>
+                        )}
                       </div>
 
-                      {/* Category & Stage */}
-                      <div className="md:col-span-4 flex flex-wrap md:flex-col md:items-end justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-700">
-                            <Tag className="h-3 w-3 text-slate-500" />
-                            {item.category}
-                          </span>
-                          <span className="rounded-md border border-red-100 bg-red-50 px-2 py-0.5 font-medium text-red-700">
-                            {item.itemType}
-                          </span>
+                      {/* Quiet Unboxed Metadata & Stage */}
+                      <div className="md:col-span-4 flex flex-wrap md:flex-col md:items-end justify-between gap-1.5 text-xs">
+                        <div className="flex items-center gap-2 text-slate-600">
+                          <span className="font-medium text-slate-800">{item.category}</span>
+                          <span aria-hidden="true" className="text-slate-300">·</span>
+                          <span className="font-medium text-[#15803D]">{item.itemType}</span>
                         </div>
-                        <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
+                        <span className="inline-flex items-center gap-1 text-slate-500">
                           <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                          {item.stage}
+                          <span>{item.stage}</span>
                         </span>
                       </div>
                     </div>
                   ))}
                 </div>
-              </section>
+              </motion.section>
             );
           })}
         </div>

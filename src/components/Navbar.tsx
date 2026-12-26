@@ -1,19 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import {
-  Calendar,
-  Camera,
-  ChevronDown,
-  Home,
-  LayoutDashboard,
-  LogIn,
-  LogOut,
-  Menu,
-  ShieldCheck,
-  Trophy,
-  Users,
-  X,
-} from 'lucide-react';
+import { ChevronDown, Menu, X } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
 import type { PageView } from '../types/festival';
 
@@ -89,16 +76,15 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
 
   const isAdmin = session?.role === 'admin';
 
-  const navItems: { id: PageView; label: string; summary: string; icon: typeof Home; hiddenFromPublic?: boolean }[] = [
-    { id: 'home', label: 'Home', summary: 'Overview, countdown, and festival highlights', icon: Home },
-    { id: 'schedules', label: 'Schedules', summary: 'Chronological day-wise programme timings & venues', icon: Calendar },
+  const navItems: { id: PageView; label: string; summary: string; hiddenFromPublic?: boolean }[] = [
+    { id: 'home', label: 'Home', summary: 'Overview, countdown, and festival highlights' },
+    { id: 'schedules', label: 'Schedules', summary: 'Chronological day-wise programme timings & venues' },
     ...(!settings.hidePublicDashboard || isAdmin
       ? [
           {
             id: 'dashboard' as PageView,
             label: settings.hidePublicDashboard ? 'Dashboard (Private)' : 'Dashboard',
             summary: 'Live team standings and individual champions',
-            icon: LayoutDashboard,
             hiddenFromPublic: Boolean(settings.hidePublicDashboard),
           },
         ]
@@ -109,12 +95,11 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
             id: 'results' as PageView,
             label: settings.hidePublicResults ? 'Results (Private)' : 'Results',
             summary: 'Leaderboard, section toppers, programmes, and profiles',
-            icon: Trophy,
             hiddenFromPublic: Boolean(settings.hidePublicResults),
           },
         ]
       : []),
-    { id: 'gallery', label: 'Gallery', summary: 'Stage photography, exhibitions, and lightbox archive', icon: Camera },
+    { id: 'gallery', label: 'Gallery', summary: 'Stage photography, exhibitions, and lightbox archive' },
   ];
 
   const handlePrimaryAction = () => {
@@ -144,7 +129,7 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
             <button
               type="button"
               onClick={() => navigateAndClose('home')}
-              className="flex items-center gap-2.5 text-center whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 cursor-pointer"
+              className="flex items-center gap-2.5 text-center whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer"
             >
               {hasCustomLogo ? (
                 <img
@@ -157,7 +142,7 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
               ) : (
                 <DefaultFestMark />
               )}
-              <span className="font-display text-xl sm:text-2xl font-extrabold tracking-tight uppercase bg-gradient-to-r from-red-600 via-rose-500 to-amber-500 bg-clip-text text-transparent">
+              <span className="font-display text-xl sm:text-2xl font-extrabold tracking-tight uppercase text-black">
                 {shortBrand}
               </span>
             </button>
@@ -172,35 +157,29 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                   aria-haspopup={session ? 'menu' : undefined}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     activePage === 'admin' || activePage === 'team-leader'
-                      ? 'bg-[#FDECEC] text-[#DC1E1E]'
-                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-[#FDECEC]/70 hover:border-red-100 hover:text-[#DC1E1E]'
+                      ? 'bg-[#E8F8EE] text-[#15803D]'
+                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-[#E8F8EE]/80 hover:border-emerald-200 hover:text-[#15803D]'
                   }`}
                 >
                 {session ? (
                   session.role === 'admin' ? (
                     <>
-                      <ShieldCheck className="h-4 w-4" />
                       <span>Admin</span>
                       <ChevronDown className={`h-3.5 w-3.5 transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
                     </>
                   ) : session.role === 'team_leader' ? (
                     <>
-                      <Users className="h-4 w-4" />
                       <span>Team Portal</span>
                       <ChevronDown className={`h-3.5 w-3.5 transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
                     </>
                   ) : (
                     <>
-                      <LogIn className="h-4 w-4" />
                       <span>Account</span>
                       <ChevronDown className={`h-3.5 w-3.5 transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`} />
                     </>
                   )
                 ) : (
-                  <>
-                    <LogIn className="h-4 w-4" />
-                    <span>Login</span>
-                  </>
+                  <span>Login</span>
                 )}
               </button>
 
@@ -227,13 +206,12 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                           type="button"
                           role="menuitem"
                           onClick={() => navigateAndClose('admin')}
-                          className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                          className={`flex w-full items-center rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer ${
                             activePage === 'admin'
-                              ? 'bg-red-50 text-red-700'
+                              ? 'bg-[#E8F8EE] text-[#15803D]'
                               : 'text-slate-700 hover:bg-slate-50 hover:text-slate-950'
                           }`}
                         >
-                          <ShieldCheck className="h-4 w-4 text-red-600 shrink-0" />
                           <span>Admin Console</span>
                         </button>
                       )}
@@ -242,13 +220,12 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                           type="button"
                           role="menuitem"
                           onClick={() => navigateAndClose('team-leader')}
-                          className={`flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer ${
+                          className={`flex w-full items-center rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer ${
                             activePage === 'team-leader'
-                              ? 'bg-red-50 text-red-700'
+                              ? 'bg-[#E8F8EE] text-[#15803D]'
                               : 'text-slate-700 hover:bg-slate-50 hover:text-slate-950'
                           }`}
                         >
-                          <Users className="h-4 w-4 text-red-600 shrink-0" />
                           <span>Team Portal</span>
                         </button>
                       )}
@@ -260,9 +237,8 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                             setAccountMenuOpen(false);
                             onOpenLogin();
                           }}
-                          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors cursor-pointer"
+                          className="flex w-full items-center rounded-xl px-3 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors cursor-pointer"
                         >
-                          <LogIn className="h-4 w-4 text-slate-500 shrink-0" />
                           <span>Switch Role</span>
                         </button>
                       )}
@@ -271,9 +247,8 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                         type="button"
                         role="menuitem"
                         onClick={handleLogout}
-                        className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                        className="flex w-full items-center rounded-xl px-3 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
                       >
-                        <LogOut className="h-4 w-4 text-rose-600 shrink-0" />
                         <span>Logout</span>
                       </button>
                     </div>
@@ -303,11 +278,10 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 6, scale: 0.96 }}
                     transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                    className="absolute -right-2 top-full mt-3 w-56 origin-top-right rounded-2xl border border-red-100/80 bg-white py-2 shadow-xl shadow-slate-900/10 z-50"
+                    className="absolute -right-2 top-full mt-3 w-52 origin-top-right rounded-2xl border border-emerald-100 bg-white py-2 shadow-xl shadow-slate-900/10 z-50"
                   >
                     <div className="flex flex-col">
                       {navItems.map((item) => {
-                        const Icon = item.icon;
                         const isActive = activePage === item.id;
                         return (
                           <button
@@ -315,17 +289,12 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                             type="button"
                             role="menuitem"
                             onClick={() => navigateAndClose(item.id)}
-                            className={`flex w-full items-center gap-3.5 px-5 py-3 text-left text-[15px] transition-colors cursor-pointer ${
+                            className={`flex w-full items-center px-5 py-3 text-left text-[15px] transition-colors cursor-pointer ${
                               isActive
-                                ? 'bg-[#FDECEC] text-[#DC1E1E] font-medium'
+                                ? 'bg-[#E8F8EE] text-[#15803D] font-medium'
                                 : 'text-[#475569] font-medium hover:bg-slate-50 hover:text-slate-900'
                             }`}
                           >
-                            <Icon
-                              className={`h-[18px] w-[18px] shrink-0 ${
-                                isActive ? 'text-[#DC1E1E]' : 'text-[#64748B]'
-                              }`}
-                            />
                             <span className="truncate">{item.label}</span>
                           </button>
                         );
@@ -342,13 +311,12 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                               type="button"
                               role="menuitem"
                               onClick={() => navigateAndClose('admin')}
-                              className={`flex w-full items-center gap-3.5 px-5 py-2.5 text-left text-[15px] transition-colors cursor-pointer ${
+                              className={`flex w-full items-center px-5 py-2.5 text-left text-[15px] transition-colors cursor-pointer ${
                                 activePage === 'admin'
-                                  ? 'bg-red-50/60 text-[#DC1E1E] font-semibold'
+                                  ? 'bg-[#E8F8EE] text-[#15803D] font-semibold'
                                   : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900'
                               }`}
                             >
-                              <ShieldCheck className="h-[18px] w-[18px] shrink-0 text-[#DC1E1E]" />
                               <span>Admin Console</span>
                             </button>
                           )}
@@ -357,13 +325,12 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                               type="button"
                               role="menuitem"
                               onClick={() => navigateAndClose('team-leader')}
-                              className={`flex w-full items-center gap-3.5 px-5 py-2.5 text-left text-[15px] transition-colors cursor-pointer ${
+                              className={`flex w-full items-center px-5 py-2.5 text-left text-[15px] transition-colors cursor-pointer ${
                                 activePage === 'team-leader'
-                                  ? 'bg-red-50/60 text-[#DC1E1E] font-semibold'
+                                  ? 'bg-[#E8F8EE] text-[#15803D] font-semibold'
                                   : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900'
                               }`}
                             >
-                              <Users className="h-[18px] w-[18px] shrink-0 text-[#DC1E1E]" />
                               <span>Team Portal</span>
                             </button>
                           )}
@@ -371,9 +338,8 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                             type="button"
                             role="menuitem"
                             onClick={handleLogout}
-                            className="flex w-full items-center gap-3.5 px-5 py-2.5 text-left text-[15px] font-medium text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            className="flex w-full items-center px-5 py-2.5 text-left text-[15px] font-medium text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                           >
-                            <LogOut className="h-[18px] w-[18px] shrink-0 text-rose-500" />
                             <span>Sign Out</span>
                           </button>
                         </>
@@ -385,9 +351,8 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                             setDrawerOpen(false);
                             onOpenLogin();
                           }}
-                          className="flex w-full items-center gap-3.5 px-5 py-2.5 text-left text-[15px] font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+                          className="flex w-full items-center px-5 py-2.5 text-left text-[15px] font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
                         >
-                          <LogIn className="h-[18px] w-[18px] shrink-0 text-slate-500" />
                           <span>Login</span>
                         </button>
                       )}
@@ -399,22 +364,21 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
             </div>
           </div>
 
-          {/* Bottom Row: Centered Soft-Pill Navigation (Desktop) */}
+          {/* Bottom Row: Centered Text-Only Soft-Pill Navigation (Desktop) */}
           <nav
             aria-label="Primary navigation"
             className="hidden md:flex items-center justify-center gap-1.5 border-t border-slate-100 py-2"
           >
             {navItems.map((item) => {
-              const Icon = item.icon;
               const isActive = activePage === item.id;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => navigateAndClose(item.id)}
-                  className={`relative inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`relative inline-flex items-center rounded-full px-4 py-1.5 text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
-                      ? 'text-[#DC1E1E] font-medium'
+                      ? 'text-[#15803D] font-medium'
                       : 'text-[#475569] font-medium hover:bg-slate-100/70 hover:text-slate-900'
                   }`}
                 >
@@ -422,14 +386,9 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                     <motion.span
                       layoutId="navbar-active-pill"
                       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 rounded-full bg-[#FDECEC]"
+                      className="absolute inset-0 rounded-full bg-[#E8F8EE]"
                     />
                   )}
-                  <Icon
-                    className={`relative z-10 h-4 w-4 shrink-0 ${
-                      isActive ? 'text-[#DC1E1E]' : 'text-[#64748B]'
-                    }`}
-                  />
                   <span className="relative z-10">{item.label}</span>
                 </button>
               );
