@@ -4,7 +4,43 @@ import { CheckSquare, Download, Eye, EyeOff, FileText, Printer, Search, Square }
 import { useFestival } from '../context/FestivalContext';
 import { useToast } from '../context/ToastContext';
 import { drawAnekMalayalamMasthead } from '../lib/pdfMastheadFont';
+import {
+  PdfColumnSelector,
+  computePdfColumns,
+  toggleHiddenPdfColumn,
+  type PdfColumnDef,
+} from './PdfColumnSelector';
 import type { ItemType, ProgramResult } from '../types/festival';
+
+type ResultColKey = 'rank' | 'chest' | 'participant' | 'team' | 'grade' | 'points';
+type GrandTotalColKey = 'rank' | 'team' | 'entries' | 'individual' | 'group' | 'total';
+
+const RESULT_COLUMNS: readonly PdfColumnDef<ResultColKey>[] = [
+  { key: 'rank', label: 'Rank', weight: 18 },
+  { key: 'chest', label: 'Chest No.', weight: 26 },
+  { key: 'participant', label: 'Participant(s)', weight: 64 },
+  { key: 'team', label: 'Team / House', weight: 42 },
+  { key: 'grade', label: 'Grade', weight: 16 },
+  { key: 'points', label: 'Points', weight: 26 },
+];
+
+const RESULT_COMPACT_HEADER: Record<ResultColKey, string> = {
+  rank: 'Rank',
+  chest: 'Chest',
+  participant: 'Participant(s)',
+  team: 'Team',
+  grade: 'Grd',
+  points: 'Pts',
+};
+
+const GRAND_TOTAL_COLUMNS: readonly PdfColumnDef<GrandTotalColKey>[] = [
+  { key: 'rank', label: 'Rank', weight: 18 },
+  { key: 'team', label: 'Team / House', weight: 72 },
+  { key: 'entries', label: 'Entries', weight: 22 },
+  { key: 'individual', label: 'Ind. Pts', weight: 22 },
+  { key: 'group', label: 'Group Pts', weight: 22 },
+  { key: 'total', label: 'Total Pts', weight: 28 },
+];
 
 const INPUT_CLS =
   'rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none';
@@ -45,9 +81,37 @@ export function AdminResultsPrintSheet() {
   const [includeGrandTotal, setIncludeGrandTotal] = useState(true);
   const [includeSignatures, setIncludeSignatures] = useState(false);
   const [onePerPage, setOnePerPage] = useState(false);
+  const [hiddenResultCols, setHiddenResultCols] = useState<ResultColKey[]>([]);
+  const [hiddenGrandCols, setHiddenGrandCols] = useState<GrandTotalColKey[]>([]);
   const [exporting, setExporting] = useState(false);
 
   const isCrimson = pdfTheme === 'crimson';
+
+  const handleToggleResultCol = (key: ResultColKey) => {
+    setHiddenResultCols((prev) => {
+      const { next, blocked } = toggleHiddenPdfColumn(prev, key, RESULT_COLUMNS.length);
+      if (blocked) notify('At least one column must remain visible.', 'warning');
+      return next;
+    });
+  };
+
+  const handleToggleGrandCol = (key: GrandTotalColKey) => {
+    setHiddenGrandCols((prev) => {
+      const { next, blocked } = toggleHiddenPdfColumn(prev, key, GRAND_TOTAL_COLUMNS.length);
+      if (blocked) notify('At least one column must remain visible.', 'warning');
+      return next;
+    });
+  };
+
+  const previewResultCols = useMemo(
+    () => computePdfColumns(RESULT_COLUMNS, hiddenResultCols, 0, 100),
+    [hiddenResultCols]
+  );
+
+  const previewGrandCols = useMemo(
+    () => computePdfColumns(GRAND_TOTAL_COLUMNS, hiddenGrandCols, 0, 100),
+    [hiddenGrandCols]
+  );
 
   // Select all published results initially when loaded
   useEffect(() => {
@@ -391,20 +455,7 @@ export function AdminResultsPrintSheet() {
       });
 
       const drawCompactProgramBlock = (res: ProgramResult, boxX: number, boxW: number, startY: number): number => {
-        // Column widths summing to boxW (~93.5 mm)
-        const cRank = 9.0;
-        const cChest = 13.0;
-        const cCand = 31.5;
-        const cTeam = 20.5;
-        const cGrade = 7.5;
-        const cPts = boxW - (cRank + cChest + cCand + cTeam + cGrade); // ~12 mm
-
-        const xR = boxX;
-        const xCh = xR + cRank;
-        const xCa = xCh + cChest;
-        const xTm = xCa + cCand;
-        const xGr = xTm + cTeam;
-        const xPt = xGr + cGrade;
+        const cols = computePdfColumns(RESULT_COLUMNS, hiddenResultCols, boxX, boxW);
         const xEnd = boxX + boxW;
 
         let cy = drawPillAt(
@@ -424,12 +475,9 @@ export function AdminResultsPrintSheet() {
         doc.setFont('times', 'bold');
         doc.setFontSize(6.6);
         doc.setTextColor(255, 255, 255);
-        doc.text('Rank', xR + cRank / 2, cy + 3.45, { align: 'center' });
-        doc.text('Chest', xCh + cChest / 2, cy + 3.45, { align: 'center' });
-        doc.text('Participant(s)', xCa + cCand / 2, cy + 3.45, { align: 'center' });
-        doc.text('Team', xTm + cTeam / 2, cy + 3.45, { align: 'center' });
-        doc.text('Grd', xGr + cGrade / 2, cy + 3.45, { align: 'center' });
-        doc.text('Pts', xPt + cPts / 2, cy + 3.45, { align: 'center' });
+        cols.forEach((col) => {
+          doc.text(RESULT_COMPACT_HEADER[col.key], col.x + col.width / 2, cy + 3.45, { align: 'center' });
+        });
         cy += headerH;
 
         if (res.entries.length === 0) {
@@ -449,13 +497,27 @@ export function AdminResultsPrintSheet() {
 
             doc.setFont('times', 'normal');
             doc.setFontSize(6.5);
-            const nameLines = doc.splitTextToSize(namesJoined, cCand - 2.2) as string[];
-            const chestLines = doc.splitTextToSize(chestsJoined, cChest - 1.6) as string[];
-            const teamLines = doc.splitTextToSize(teamUpper, cTeam - 2.0) as string[];
+            const wrappedByKey = new Map<ResultColKey, string[]>();
+            let maxLines = 1;
+            cols.forEach((col) => {
+              if (col.key === 'participant') {
+                const lines = doc.splitTextToSize(namesJoined, Math.max(6, col.width - 2.2)) as string[];
+                wrappedByKey.set('participant', lines);
+                maxLines = Math.max(maxLines, lines.length);
+              } else if (col.key === 'chest') {
+                const lines = doc.splitTextToSize(chestsJoined, Math.max(5, col.width - 1.6)) as string[];
+                wrappedByKey.set('chest', lines);
+                maxLines = Math.max(maxLines, lines.length);
+              } else if (col.key === 'team') {
+                const lines = doc.splitTextToSize(teamUpper, Math.max(6, col.width - 2.0)) as string[];
+                wrappedByKey.set('team', lines);
+                maxLines = Math.max(maxLines, lines.length);
+              }
+            });
 
-            const maxLines = Math.max(nameLines.length, chestLines.length, teamLines.length, 1);
             const lineH = 2.65;
-            const rowH = Math.max(includeBreakdown ? 5.9 : 4.8, maxLines * lineH + 1.9);
+            const hasPointsCol = cols.some((c) => c.key === 'points');
+            const rowH = Math.max(includeBreakdown && hasPointsCol ? 5.9 : 4.8, maxLines * lineH + 1.9);
 
             const isWinner = entry.position === 1;
             if (isWinner) {
@@ -473,53 +535,77 @@ export function AdminResultsPrintSheet() {
             }
 
             setDashed();
-            doc.line(xCh, cy, xCh, cy + rowH);
-            doc.line(xCa, cy, xCa, cy + rowH);
-            doc.line(xTm, cy, xTm, cy + rowH);
-            doc.line(xGr, cy, xGr, cy + rowH);
-            doc.line(xPt, cy, xPt, cy + rowH);
+            cols.forEach((col, cIdx) => {
+              if (cIdx > 0) doc.line(col.x, cy, col.x, cy + rowH);
+            });
             doc.setLineDashPattern([], 0);
 
             doc.setTextColor(...textRGB);
             const vMid = cy + rowH / 2 + 0.9;
 
-            doc.setFont('times', isWinner ? 'bold' : 'normal');
-            doc.setFontSize(6.5);
-            doc.text(positionLabel(entry.position), xR + cRank / 2, vMid, { align: 'center' });
-
-            doc.setFont('times', 'normal');
-            doc.setFontSize(6.2);
-            const chStart = cy + (rowH - chestLines.length * lineH) / 2 + 2.0;
-            chestLines.forEach((ln, i) => doc.text(ln, xCh + cChest / 2, chStart + i * lineH, { align: 'center' }));
-
-            doc.setFont('times', isWinner ? 'bold' : 'normal');
-            doc.setFontSize(6.5);
-            const nmStart = cy + (rowH - nameLines.length * lineH) / 2 + 2.0;
-            nameLines.forEach((ln, i) => doc.text(ln, xCa + 1.1, nmStart + i * lineH));
-
-            doc.setFont('times', 'normal');
-            doc.setFontSize(6.2);
-            const tmStart = cy + (rowH - teamLines.length * lineH) / 2 + 2.0;
-            teamLines.forEach((ln, i) => doc.text(ln, xTm + 1.0, tmStart + i * lineH));
-
-            doc.setFont('times', entry.grade === 'A' ? 'bold' : 'normal');
-            doc.setFontSize(6.5);
-            doc.text(entry.grade === 'None' ? '—' : entry.grade, xGr + cGrade / 2, vMid, { align: 'center' });
-
-            if (includeBreakdown) {
-              doc.setFont('times', 'bold');
-              doc.setFontSize(6.5);
-              doc.text(`${entry.totalPoints}`, xPt + cPts / 2, cy + rowH / 2 - 0.15, { align: 'center' });
-              doc.setFont('times', 'normal');
-              doc.setFontSize(5.3);
-              doc.text(`(${entry.positionPoints}+${entry.gradePoints})`, xPt + cPts / 2, cy + rowH / 2 + 2.15, {
-                align: 'center',
-              });
-            } else {
-              doc.setFont('times', 'bold');
-              doc.setFontSize(6.5);
-              doc.text(`${entry.totalPoints}`, xPt + cPts / 2, vMid, { align: 'center' });
-            }
+            cols.forEach((col) => {
+              switch (col.key) {
+                case 'rank':
+                  doc.setFont('times', isWinner ? 'bold' : 'normal');
+                  doc.setFontSize(6.5);
+                  doc.text(positionLabel(entry.position), col.x + col.width / 2, vMid, { align: 'center' });
+                  break;
+                case 'chest': {
+                  const chestLines = wrappedByKey.get('chest') || [chestsJoined];
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(6.2);
+                  const chStart = cy + (rowH - chestLines.length * lineH) / 2 + 2.0;
+                  chestLines.forEach((ln, i) =>
+                    doc.text(ln, col.x + col.width / 2, chStart + i * lineH, { align: 'center' })
+                  );
+                  break;
+                }
+                case 'participant': {
+                  const nameLines = wrappedByKey.get('participant') || [namesJoined];
+                  doc.setFont('times', isWinner ? 'bold' : 'normal');
+                  doc.setFontSize(6.5);
+                  const nmStart = cy + (rowH - nameLines.length * lineH) / 2 + 2.0;
+                  nameLines.forEach((ln, i) => doc.text(ln, col.x + 1.1, nmStart + i * lineH));
+                  break;
+                }
+                case 'team': {
+                  const teamLines = wrappedByKey.get('team') || [teamUpper];
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(6.2);
+                  const tmStart = cy + (rowH - teamLines.length * lineH) / 2 + 2.0;
+                  teamLines.forEach((ln, i) => doc.text(ln, col.x + 1.0, tmStart + i * lineH));
+                  break;
+                }
+                case 'grade':
+                  doc.setFont('times', entry.grade === 'A' ? 'bold' : 'normal');
+                  doc.setFontSize(6.5);
+                  doc.text(entry.grade === 'None' ? '—' : entry.grade, col.x + col.width / 2, vMid, {
+                    align: 'center',
+                  });
+                  break;
+                case 'points':
+                  if (includeBreakdown) {
+                    doc.setFont('times', 'bold');
+                    doc.setFontSize(6.5);
+                    doc.text(`${entry.totalPoints}`, col.x + col.width / 2, cy + rowH / 2 - 0.15, {
+                      align: 'center',
+                    });
+                    doc.setFont('times', 'normal');
+                    doc.setFontSize(5.3);
+                    doc.text(
+                      `(${entry.positionPoints}+${entry.gradePoints})`,
+                      col.x + col.width / 2,
+                      cy + rowH / 2 + 2.15,
+                      { align: 'center' }
+                    );
+                  } else {
+                    doc.setFont('times', 'bold');
+                    doc.setFontSize(6.5);
+                    doc.text(`${entry.totalPoints}`, col.x + col.width / 2, vMid, { align: 'center' });
+                  }
+                  break;
+              }
+            });
 
             cy += rowH;
           });
@@ -531,21 +617,34 @@ export function AdminResultsPrintSheet() {
       };
 
       const estimateCompactBlockHeight = (res: ProgramResult, boxW: number): number => {
-        const cCand = 31.5;
-        const cChest = 13.0;
-        const cTeam = 20.5;
+        const cols = computePdfColumns(RESULT_COLUMNS, hiddenResultCols, 0, boxW);
+        const hasPointsCol = cols.some((c) => c.key === 'points');
         let h = 5.2 + 1.8 + 5.0; // pill + gap + header
         if (res.entries.length === 0) return h + 7.4;
         doc.setFont('times', 'normal');
         doc.setFontSize(6.5);
         for (const entry of res.entries) {
-          const nameLines = doc.splitTextToSize(entry.candidateNames.join(', ').toUpperCase(), cCand - 2.2) as string[];
-          const chestLines = doc.splitTextToSize(entry.chestNumbers.join(', ').toUpperCase(), cChest - 1.6) as string[];
-          const teamLines = doc.splitTextToSize(entry.teamName.toUpperCase(), cTeam - 2.0) as string[];
-          const maxLines = Math.max(nameLines.length, chestLines.length, teamLines.length, 1);
-          h += Math.max(includeBreakdown ? 5.9 : 4.8, maxLines * 2.65 + 1.9);
+          let maxLines = 1;
+          cols.forEach((col) => {
+            if (col.key === 'participant') {
+              maxLines = Math.max(
+                maxLines,
+                (doc.splitTextToSize(entry.candidateNames.join(', ').toUpperCase(), Math.max(6, col.width - 2.2)) as string[]).length
+              );
+            } else if (col.key === 'chest') {
+              maxLines = Math.max(
+                maxLines,
+                (doc.splitTextToSize(entry.chestNumbers.join(', ').toUpperCase(), Math.max(5, col.width - 1.6)) as string[]).length
+              );
+            } else if (col.key === 'team') {
+              maxLines = Math.max(
+                maxLines,
+                (doc.splitTextToSize(entry.teamName.toUpperCase(), Math.max(6, col.width - 2.0)) as string[]).length
+              );
+            }
+          });
+          h += Math.max(includeBreakdown && hasPointsCol ? 5.9 : 4.8, maxLines * 2.65 + 1.9);
         }
-        void boxW;
         return h;
       };
 
@@ -576,19 +675,8 @@ export function AdminResultsPrintSheet() {
         }
       } else {
         // Full-width One Programme Per Page layout
-        const colRankW = 18;
-        const colChestW = 26;
-        const colCandW = 64;
-        const colTeamW = 42;
-        const colGradeW = 16;
-        const colPtsW = contentW - (colRankW + colChestW + colCandW + colTeamW + colGradeW);
-
-        const xRank = marginX;
-        const xChest = xRank + colRankW;
-        const xCand = xChest + colChestW;
-        const xTeam = xCand + colCandW;
-        const xGrade = xTeam + colTeamW;
-        const xPts = xGrade + colGradeW;
+        const cols = computePdfColumns(RESULT_COLUMNS, hiddenResultCols, marginX, contentW);
+        const hasPointsCol = cols.some((c) => c.key === 'points');
 
         const drawTableHeader = (startY: number): number => {
           const headerH = 8.2;
@@ -599,12 +687,9 @@ export function AdminResultsPrintSheet() {
           doc.setFont('times', 'bold');
           doc.setFontSize(9.2);
           doc.setTextColor(255, 255, 255);
-          doc.text('Rank', xRank + colRankW / 2, startY + 5.4, { align: 'center' });
-          doc.text('Chest No.', xChest + colChestW / 2, startY + 5.4, { align: 'center' });
-          doc.text('Participant(s)', xCand + colCandW / 2, startY + 5.4, { align: 'center' });
-          doc.text('Team / House', xTeam + colTeamW / 2, startY + 5.4, { align: 'center' });
-          doc.text('Grade', xGrade + colGradeW / 2, startY + 5.4, { align: 'center' });
-          doc.text('Points', xPts + colPtsW / 2, startY + 5.4, { align: 'center' });
+          cols.forEach((col) => {
+            doc.text(col.label, col.x + col.width / 2, startY + 5.4, { align: 'center' });
+          });
           return startY + headerH;
         };
 
@@ -641,11 +726,24 @@ export function AdminResultsPrintSheet() {
 
               doc.setFont('times', 'normal');
               doc.setFontSize(8.8);
-              const nameLines = doc.splitTextToSize(namesJoined, colCandW - 4.5) as string[];
-              const chestLines = doc.splitTextToSize(chestsJoined, colChestW - 3.5) as string[];
-              const teamLines = doc.splitTextToSize(teamUpper, colTeamW - 4.5) as string[];
+              const wrappedByKey = new Map<ResultColKey, string[]>();
+              let maxTextLines = includeBreakdown && hasPointsCol ? 2 : 1;
+              cols.forEach((col) => {
+                if (col.key === 'participant') {
+                  const lines = doc.splitTextToSize(namesJoined, Math.max(8, col.width - 4.5)) as string[];
+                  wrappedByKey.set('participant', lines);
+                  maxTextLines = Math.max(maxTextLines, lines.length);
+                } else if (col.key === 'chest') {
+                  const lines = doc.splitTextToSize(chestsJoined, Math.max(6, col.width - 3.5)) as string[];
+                  wrappedByKey.set('chest', lines);
+                  maxTextLines = Math.max(maxTextLines, lines.length);
+                } else if (col.key === 'team') {
+                  const lines = doc.splitTextToSize(teamUpper, Math.max(8, col.width - 4.5)) as string[];
+                  wrappedByKey.set('team', lines);
+                  maxTextLines = Math.max(maxTextLines, lines.length);
+                }
+              });
 
-              const maxTextLines = Math.max(nameLines.length, chestLines.length, teamLines.length, includeBreakdown ? 2 : 1);
               const rowH = Math.max(7.6, maxTextLines * 4.0 + 3.2);
 
               if (y + rowH > bottomLimitY) {
@@ -672,53 +770,77 @@ export function AdminResultsPrintSheet() {
               }
 
               setDashed();
-              doc.line(xChest, y, xChest, y + rowH);
-              doc.line(xCand, y, xCand, y + rowH);
-              doc.line(xTeam, y, xTeam, y + rowH);
-              doc.line(xGrade, y, xGrade, y + rowH);
-              doc.line(xPts, y, xPts, y + rowH);
+              cols.forEach((col, cIdx) => {
+                if (cIdx > 0) doc.line(col.x, y, col.x, y + rowH);
+              });
               doc.setLineDashPattern([], 0);
 
               doc.setTextColor(...textRGB);
               const vMid = y + rowH / 2 + 1.1;
 
-              doc.setFont('times', isWinner ? 'bold' : 'normal');
-              doc.setFontSize(8.8);
-              doc.text(positionLabel(entry.position), xRank + colRankW / 2, vMid, { align: 'center' });
-
-              doc.setFont('times', 'normal');
-              doc.setFontSize(8.5);
-              const chestStartY = y + (rowH - chestLines.length * 3.9) / 2 + 2.9;
-              chestLines.forEach((ln, i) => doc.text(ln, xChest + colChestW / 2, chestStartY + i * 3.9, { align: 'center' }));
-
-              doc.setFont('times', isWinner ? 'bold' : 'normal');
-              doc.setFontSize(8.8);
-              const nameStartY = y + (rowH - nameLines.length * 4.0) / 2 + 3.0;
-              nameLines.forEach((ln, i) => doc.text(ln, xCand + 2.2, nameStartY + i * 4.0));
-
-              doc.setFont('times', 'normal');
-              doc.setFontSize(8.6);
-              const teamStartY = y + (rowH - teamLines.length * 4.0) / 2 + 3.0;
-              teamLines.forEach((ln, i) => doc.text(ln, xTeam + 2.2, teamStartY + i * 4.0));
-
-              doc.setFont('times', entry.grade === 'A' ? 'bold' : 'normal');
-              doc.setFontSize(8.8);
-              doc.text(entry.grade === 'None' ? '—' : entry.grade, xGrade + colGradeW / 2, vMid, { align: 'center' });
-
-              if (includeBreakdown) {
-                doc.setFont('times', 'bold');
-                doc.setFontSize(8.8);
-                doc.text(`${entry.totalPoints} PTS`, xPts + colPtsW / 2, y + rowH / 2 - 0.3, { align: 'center' });
-                doc.setFont('times', 'normal');
-                doc.setFontSize(7.4);
-                doc.text(`(${entry.positionPoints}+${entry.gradePoints})`, xPts + colPtsW / 2, y + rowH / 2 + 3.0, {
-                  align: 'center',
-                });
-              } else {
-                doc.setFont('times', 'bold');
-                doc.setFontSize(8.8);
-                doc.text(`${entry.totalPoints} PTS`, xPts + colPtsW / 2, vMid, { align: 'center' });
-              }
+              cols.forEach((col) => {
+                switch (col.key) {
+                  case 'rank':
+                    doc.setFont('times', isWinner ? 'bold' : 'normal');
+                    doc.setFontSize(8.8);
+                    doc.text(positionLabel(entry.position), col.x + col.width / 2, vMid, { align: 'center' });
+                    break;
+                  case 'chest': {
+                    const chestLines = wrappedByKey.get('chest') || [chestsJoined];
+                    doc.setFont('times', 'normal');
+                    doc.setFontSize(8.5);
+                    const chestStartY = y + (rowH - chestLines.length * 3.9) / 2 + 2.9;
+                    chestLines.forEach((ln, i) =>
+                      doc.text(ln, col.x + col.width / 2, chestStartY + i * 3.9, { align: 'center' })
+                    );
+                    break;
+                  }
+                  case 'participant': {
+                    const nameLines = wrappedByKey.get('participant') || [namesJoined];
+                    doc.setFont('times', isWinner ? 'bold' : 'normal');
+                    doc.setFontSize(8.8);
+                    const nameStartY = y + (rowH - nameLines.length * 4.0) / 2 + 3.0;
+                    nameLines.forEach((ln, i) => doc.text(ln, col.x + 2.2, nameStartY + i * 4.0));
+                    break;
+                  }
+                  case 'team': {
+                    const teamLines = wrappedByKey.get('team') || [teamUpper];
+                    doc.setFont('times', 'normal');
+                    doc.setFontSize(8.6);
+                    const teamStartY = y + (rowH - teamLines.length * 4.0) / 2 + 3.0;
+                    teamLines.forEach((ln, i) => doc.text(ln, col.x + 2.2, teamStartY + i * 4.0));
+                    break;
+                  }
+                  case 'grade':
+                    doc.setFont('times', entry.grade === 'A' ? 'bold' : 'normal');
+                    doc.setFontSize(8.8);
+                    doc.text(entry.grade === 'None' ? '—' : entry.grade, col.x + col.width / 2, vMid, {
+                      align: 'center',
+                    });
+                    break;
+                  case 'points':
+                    if (includeBreakdown) {
+                      doc.setFont('times', 'bold');
+                      doc.setFontSize(8.8);
+                      doc.text(`${entry.totalPoints} PTS`, col.x + col.width / 2, y + rowH / 2 - 0.3, {
+                        align: 'center',
+                      });
+                      doc.setFont('times', 'normal');
+                      doc.setFontSize(7.4);
+                      doc.text(
+                        `(${entry.positionPoints}+${entry.gradePoints})`,
+                        col.x + col.width / 2,
+                        y + rowH / 2 + 3.0,
+                        { align: 'center' }
+                      );
+                    } else {
+                      doc.setFont('times', 'bold');
+                      doc.setFontSize(8.8);
+                      doc.text(`${entry.totalPoints} PTS`, col.x + col.width / 2, vMid, { align: 'center' });
+                    }
+                    break;
+                }
+              });
 
               y += rowH;
             });
@@ -730,6 +852,7 @@ export function AdminResultsPrintSheet() {
 
       // Grand Total strictly for PUBLIC SHOWN Selected Programmes
       if (includeGrandTotal && publicSelectedResults.length > 0) {
+        const gCols = computePdfColumns(GRAND_TOTAL_COLUMNS, hiddenGrandCols, marginX, contentW);
         const summaryRowsCount = Math.max(1, grandTotalSummary.teamRows.length);
         const estimatedH = 12 + 8.2 + summaryRowsCount * 7.6 + 8.5;
         if (y + 6 + estimatedH > bottomLimitY) {
@@ -745,20 +868,6 @@ export function AdminResultsPrintSheet() {
         );
 
         const gTableTopY = y;
-        const gColRankW = 18;
-        const gColTeamW = 72;
-        const gColEntriesW = 22;
-        const gColIndW = 22;
-        const gColGrpW = 22;
-        const gColTotalW = contentW - (gColRankW + gColTeamW + gColEntriesW + gColIndW + gColGrpW); // 28 mm
-
-        const gxRank = marginX;
-        const gxTeam = gxRank + gColRankW;
-        const gxEntries = gxTeam + gColTeamW;
-        const gxInd = gxEntries + gColEntriesW;
-        const gxGrp = gxInd + gColIndW;
-        const gxTotal = gxGrp + gColGrpW;
-
         const gHeaderH = 8.2;
         doc.setFillColor(...primaryRGB);
         doc.rect(marginX, y, contentW, gHeaderH, 'F');
@@ -767,12 +876,9 @@ export function AdminResultsPrintSheet() {
         doc.setFont('times', 'bold');
         doc.setFontSize(9.0);
         doc.setTextColor(255, 255, 255);
-        doc.text('Rank', gxRank + gColRankW / 2, y + 5.4, { align: 'center' });
-        doc.text('Team / House', gxTeam + gColTeamW / 2, y + 5.4, { align: 'center' });
-        doc.text('Entries', gxEntries + gColEntriesW / 2, y + 5.4, { align: 'center' });
-        doc.text('Ind. Pts', gxInd + gColIndW / 2, y + 5.4, { align: 'center' });
-        doc.text('Group Pts', gxGrp + gColGrpW / 2, y + 5.4, { align: 'center' });
-        doc.text('Total Pts', gxTotal + gColTotalW / 2, y + 5.4, { align: 'center' });
+        gCols.forEach((col) => {
+          doc.text(col.label, col.x + col.width / 2, y + 5.4, { align: 'center' });
+        });
         y += gHeaderH;
 
         if (grandTotalSummary.teamRows.length === 0) {
@@ -792,25 +898,47 @@ export function AdminResultsPrintSheet() {
               doc.line(marginX, y, xRight, y);
             }
             setDashed();
-            doc.line(gxTeam, y, gxTeam, y + rowH);
-            doc.line(gxEntries, y, gxEntries, y + rowH);
-            doc.line(gxInd, y, gxInd, y + rowH);
-            doc.line(gxGrp, y, gxGrp, y + rowH);
-            doc.line(gxTotal, y, gxTotal, y + rowH);
+            gCols.forEach((col, cIdx) => {
+              if (cIdx > 0) doc.line(col.x, y, col.x, y + rowH);
+            });
             doc.setLineDashPattern([], 0);
 
             const vMid = y + rowH / 2 + 1.1;
             doc.setTextColor(...textRGB);
-            doc.setFont('times', rIdx === 0 ? 'bold' : 'normal');
-            doc.setFontSize(8.8);
-            doc.text(`${rIdx + 1}`, gxRank + gColRankW / 2, vMid, { align: 'center' });
-            doc.text(row.teamName.toUpperCase(), gxTeam + 2.5, vMid);
-            doc.setFont('times', 'normal');
-            doc.text(`${row.entries}`, gxEntries + gColEntriesW / 2, vMid, { align: 'center' });
-            doc.text(`${row.individualPoints}`, gxInd + gColIndW / 2, vMid, { align: 'center' });
-            doc.text(`${row.groupPoints}`, gxGrp + gColGrpW / 2, vMid, { align: 'center' });
-            doc.setFont('times', 'bold');
-            doc.text(`${row.totalPoints} PTS`, gxTotal + gColTotalW / 2, vMid, { align: 'center' });
+            gCols.forEach((col) => {
+              switch (col.key) {
+                case 'rank':
+                  doc.setFont('times', rIdx === 0 ? 'bold' : 'normal');
+                  doc.setFontSize(8.8);
+                  doc.text(`${rIdx + 1}`, col.x + col.width / 2, vMid, { align: 'center' });
+                  break;
+                case 'team':
+                  doc.setFont('times', rIdx === 0 ? 'bold' : 'normal');
+                  doc.setFontSize(8.8);
+                  doc.text(row.teamName.toUpperCase(), col.x + 2.5, vMid);
+                  break;
+                case 'entries':
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(8.8);
+                  doc.text(`${row.entries}`, col.x + col.width / 2, vMid, { align: 'center' });
+                  break;
+                case 'individual':
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(8.8);
+                  doc.text(`${row.individualPoints}`, col.x + col.width / 2, vMid, { align: 'center' });
+                  break;
+                case 'group':
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(8.8);
+                  doc.text(`${row.groupPoints}`, col.x + col.width / 2, vMid, { align: 'center' });
+                  break;
+                case 'total':
+                  doc.setFont('times', 'bold');
+                  doc.setFontSize(8.8);
+                  doc.text(`${row.totalPoints} PTS`, col.x + col.width / 2, vMid, { align: 'center' });
+                  break;
+              }
+            });
             y += rowH;
           });
         }
@@ -821,22 +949,39 @@ export function AdminResultsPrintSheet() {
         doc.rect(marginX, y, contentW, totalRowH, 'F');
         setSolid(0.45);
         doc.line(marginX, y, xRight, y);
+
+        const leadingLabelCols = gCols.filter((c) => c.key === 'rank' || c.key === 'team');
+        const numericCols = gCols.filter((c) => c.key !== 'rank' && c.key !== 'team');
+
         setDashed();
-        doc.line(gxEntries, y, gxEntries, y + totalRowH);
-        doc.line(gxInd, y, gxInd, y + totalRowH);
-        doc.line(gxGrp, y, gxGrp, y + totalRowH);
-        doc.line(gxTotal, y, gxTotal, y + totalRowH);
+        if (leadingLabelCols.length > 0) {
+          numericCols.forEach((col) => doc.line(col.x, y, col.x, y + totalRowH));
+        } else {
+          gCols.forEach((col, cIdx) => {
+            if (cIdx > 0) doc.line(col.x, y, col.x, y + totalRowH);
+          });
+        }
         doc.setLineDashPattern([], 0);
 
         const gtMid = y + totalRowH / 2 + 1.1;
         doc.setFont('times', 'bold');
         doc.setFontSize(9.2);
         doc.setTextColor(...primaryRGB);
-        doc.text('GRAND TOTAL', gxRank + 3, gtMid);
-        doc.text(`${grandTotalSummary.totalEntries}`, gxEntries + gColEntriesW / 2, gtMid, { align: 'center' });
-        doc.text(`${grandTotalSummary.totalIndividualPoints}`, gxInd + gColIndW / 2, gtMid, { align: 'center' });
-        doc.text(`${grandTotalSummary.totalGroupPoints}`, gxGrp + gColGrpW / 2, gtMid, { align: 'center' });
-        doc.text(`${grandTotalSummary.totalPoints} PTS`, gxTotal + gColTotalW / 2, gtMid, { align: 'center' });
+        if (leadingLabelCols.length > 0) {
+          doc.text('GRAND TOTAL', leadingLabelCols[0].x + 3, gtMid);
+        }
+        numericCols.forEach((col) => {
+          const valText =
+            col.key === 'entries'
+              ? `${grandTotalSummary.totalEntries}`
+              : col.key === 'individual'
+                ? `${grandTotalSummary.totalIndividualPoints}`
+                : col.key === 'group'
+                  ? `${grandTotalSummary.totalGroupPoints}`
+                  : `${grandTotalSummary.totalPoints} PTS`;
+          const prefix = leadingLabelCols.length === 0 ? 'TOTAL: ' : '';
+          doc.text(`${prefix}${valText}`, col.x + col.width / 2, gtMid, { align: 'center' });
+        });
         y += totalRowH;
 
         setSolid(0.55);
@@ -1258,6 +1403,25 @@ export function AdminResultsPrintSheet() {
                 <span>Start each program on a new A4 page</span>
               </label>
             </div>
+
+            <div className="space-y-2 pt-1">
+              <PdfColumnSelector
+                label="Result Table Columns (click × to delete)"
+                columns={RESULT_COLUMNS}
+                hiddenKeys={hiddenResultCols}
+                onToggle={handleToggleResultCol}
+                onReset={() => setHiddenResultCols([])}
+              />
+              {includeGrandTotal && (
+                <PdfColumnSelector
+                  label="Grand Total Columns (click × to delete)"
+                  columns={GRAND_TOTAL_COLUMNS}
+                  hiddenKeys={hiddenGrandCols}
+                  onToggle={handleToggleGrandCol}
+                  onReset={() => setHiddenGrandCols([])}
+                />
+              )}
+            </div>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
@@ -1359,27 +1523,32 @@ export function AdminResultsPrintSheet() {
                       >
                         <thead>
                           <tr className={`${headerBg} text-white font-bold`}>
-                            <th className={`${onePerPage ? 'py-2.5 px-2' : 'py-1 px-1'} text-center w-[10%]`}>Rank</th>
-                            <th className={`${onePerPage ? 'py-2.5 px-2' : 'py-1 px-1'} text-center w-[14%]`}>
-                              {onePerPage ? 'Chest No.' : 'Chest'}
-                            </th>
-                            <th className={`${onePerPage ? 'py-2.5 px-3' : 'py-1 px-1.5'} text-center`}>Participant(s)</th>
-                            <th className={`${onePerPage ? 'py-2.5 px-3' : 'py-1 px-1.5'} text-center w-[22%]`}>
-                              {onePerPage ? 'Team / House' : 'Team'}
-                            </th>
-                            <th className={`${onePerPage ? 'py-2.5 px-2' : 'py-1 px-0.5'} text-center w-[8%]`}>
-                              {onePerPage ? 'Grade' : 'Grd'}
-                            </th>
-                            <th className={`${onePerPage ? 'py-2.5 px-2' : 'py-1 px-1'} text-center w-[12%]`}>
-                              {onePerPage ? 'Points' : 'Pts'}
-                            </th>
+                            {previewResultCols.map((col) => (
+                              <th
+                                key={col.key}
+                                style={{ width: `${col.percent}%` }}
+                                className={`${
+                                  onePerPage
+                                    ? col.key === 'participant' || col.key === 'team'
+                                      ? 'py-2.5 px-3'
+                                      : 'py-2.5 px-2'
+                                    : col.key === 'grade'
+                                      ? 'py-1 px-0.5'
+                                      : col.key === 'participant' || col.key === 'team'
+                                        ? 'py-1 px-1.5'
+                                        : 'py-1 px-1'
+                                } text-center`}
+                              >
+                                {onePerPage ? col.label : RESULT_COMPACT_HEADER[col.key]}
+                              </th>
+                            ))}
                           </tr>
                         </thead>
                         <tbody>
                           {res.entries.length === 0 ? (
                             <tr className={`${bandBg}`}>
                               <td
-                                colSpan={6}
+                                colSpan={previewResultCols.length}
                                 className={`${onePerPage ? 'py-4 px-4' : 'py-2 px-2 text-[9px]'} text-center italic text-neutral-800`}
                               >
                                 {NO_RESULT_MESSAGE}
@@ -1400,55 +1569,83 @@ export function AdminResultsPrintSheet() {
                                     isWinner ? `${bandBg} border-y ${accentBorder}` : 'bg-white'
                                   }`}
                                 >
-                                  <td
-                                    className={`${padCell} text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${
-                                      isWinner ? 'font-bold' : ''
-                                    } ${isWinner ? '' : rowBorderB}`}
-                                  >
-                                    {positionLabel(entry.position)}
-                                  </td>
-                                  <td
-                                    className={`${padCell} text-center align-middle uppercase border-r border-dashed ${dashedBorder} ${
-                                      isWinner ? '' : rowBorderB
-                                    }`}
-                                  >
-                                    {entry.chestNumbers.join(', ')}
-                                  </td>
-                                  <td
-                                    className={`${padText} text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${
-                                      isWinner ? 'font-bold' : ''
-                                    } ${isWinner ? '' : rowBorderB}`}
-                                  >
-                                    {entry.candidateNames.join(', ')}
-                                  </td>
-                                  <td
-                                    className={`${padText} text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${
-                                      isWinner ? '' : rowBorderB
-                                    }`}
-                                  >
-                                    {entry.teamName}
-                                  </td>
-                                  <td
-                                    className={`${padCell} text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${
-                                      entry.grade === 'A' ? 'font-bold' : ''
-                                    } ${isWinner ? '' : rowBorderB}`}
-                                  >
-                                    {entry.grade === 'None' ? '—' : entry.grade}
-                                  </td>
-                                  <td
-                                    className={`${padCell} text-center align-middle whitespace-nowrap ${
-                                      isWinner ? '' : rowBorderB
-                                    }`}
-                                  >
-                                    <div className="font-bold">
-                                      {onePerPage ? `${entry.totalPoints} PTS` : entry.totalPoints}
-                                    </div>
-                                    {includeBreakdown && (
-                                      <div className={`${onePerPage ? 'text-[10.5px]' : 'text-[8px]'} text-neutral-600`}>
-                                        ({entry.positionPoints}+{entry.gradePoints})
-                                      </div>
-                                    )}
-                                  </td>
+                                  {previewResultCols.map((col, cIdx) => {
+                                    const rightBorder =
+                                      cIdx < previewResultCols.length - 1
+                                        ? `border-r border-dashed ${dashedBorder}`
+                                        : '';
+                                    const bottomBorder = isWinner ? '' : rowBorderB;
+
+                                    switch (col.key) {
+                                      case 'rank':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`${padCell} text-center align-middle whitespace-nowrap ${rightBorder} ${
+                                              isWinner ? 'font-bold' : ''
+                                            } ${bottomBorder}`}
+                                          >
+                                            {positionLabel(entry.position)}
+                                          </td>
+                                        );
+                                      case 'chest':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`${padCell} text-center align-middle uppercase ${rightBorder} ${bottomBorder}`}
+                                          >
+                                            {entry.chestNumbers.join(', ')}
+                                          </td>
+                                        );
+                                      case 'participant':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`${padText} text-left align-middle uppercase ${rightBorder} ${
+                                              isWinner ? 'font-bold' : ''
+                                            } ${bottomBorder}`}
+                                          >
+                                            {entry.candidateNames.join(', ')}
+                                          </td>
+                                        );
+                                      case 'team':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`${padText} text-left align-middle uppercase ${rightBorder} ${bottomBorder}`}
+                                          >
+                                            {entry.teamName}
+                                          </td>
+                                        );
+                                      case 'grade':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`${padCell} text-center align-middle whitespace-nowrap ${rightBorder} ${
+                                              entry.grade === 'A' ? 'font-bold' : ''
+                                            } ${bottomBorder}`}
+                                          >
+                                            {entry.grade === 'None' ? '—' : entry.grade}
+                                          </td>
+                                        );
+                                      case 'points':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`${padCell} text-center align-middle whitespace-nowrap ${rightBorder} ${bottomBorder}`}
+                                          >
+                                            <div className="font-bold">
+                                              {onePerPage ? `${entry.totalPoints} PTS` : entry.totalPoints}
+                                            </div>
+                                            {includeBreakdown && (
+                                              <div className={`${onePerPage ? 'text-[10.5px]' : 'text-[8px]'} text-neutral-600`}>
+                                                ({entry.positionPoints}+{entry.gradePoints})
+                                              </div>
+                                            )}
+                                          </td>
+                                        );
+                                    }
+                                  })}
                                 </tr>
                               );
                             })
@@ -1479,19 +1676,22 @@ export function AdminResultsPrintSheet() {
                     >
                         <thead>
                           <tr className={`${headerBg} text-white font-bold`}>
-                            <th className="py-2.5 px-2 text-center w-[10%]">Rank</th>
-                            <th className="py-2.5 px-3 text-center">Team / House</th>
-                            <th className="py-2.5 px-2 text-center w-[12%]">Entries</th>
-                            <th className="py-2.5 px-2 text-center w-[12%]">Ind. Pts</th>
-                            <th className="py-2.5 px-2 text-center w-[12%]">Group Pts</th>
-                            <th className="py-2.5 px-2 text-center w-[15%]">Total Pts</th>
+                            {previewGrandCols.map((col) => (
+                              <th
+                                key={col.key}
+                                style={{ width: `${col.percent}%` }}
+                                className={`py-2.5 ${col.key === 'team' ? 'px-3' : 'px-2'} text-center`}
+                              >
+                                {col.label}
+                              </th>
+                            ))}
                           </tr>
                         </thead>
                         <tbody>
                           {grandTotalSummary.teamRows.length === 0 ? (
                             <tr className="bg-white">
                               <td
-                                colSpan={6}
+                                colSpan={previewGrandCols.length}
                                 className="py-4 px-4 text-center italic text-neutral-700"
                               >
                                 No points awarded across the selected programmes.
@@ -1503,61 +1703,120 @@ export function AdminResultsPrintSheet() {
                               const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
                               return (
                                 <tr key={row.teamId} className="bg-white">
-                                  <td
-                                    className={`py-2 px-2 text-center border-r border-dashed ${dashedBorder} ${
-                                      rIdx === 0 ? 'font-bold' : ''
-                                    } ${rowBorderB}`}
-                                  >
-                                    {rIdx + 1}
-                                  </td>
-                                  <td
-                                    className={`py-2 px-3 text-left uppercase border-r border-dashed ${dashedBorder} ${
-                                      rIdx === 0 ? 'font-bold' : ''
-                                    } ${rowBorderB}`}
-                                  >
-                                    {row.teamName}
-                                  </td>
-                                  <td
-                                    className={`py-2 px-2 text-center border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                  >
-                                    {row.entries}
-                                  </td>
-                                  <td
-                                    className={`py-2 px-2 text-center border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                  >
-                                    {row.individualPoints}
-                                  </td>
-                                  <td
-                                    className={`py-2 px-2 text-center border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                  >
-                                    {row.groupPoints}
-                                  </td>
-                                  <td className={`py-2 px-2 text-center font-bold ${rowBorderB}`}>
-                                    {row.totalPoints} PTS
-                                  </td>
+                                  {previewGrandCols.map((col, cIdx) => {
+                                    const rightBorder =
+                                      cIdx < previewGrandCols.length - 1
+                                        ? `border-r border-dashed ${dashedBorder}`
+                                        : '';
+                                    switch (col.key) {
+                                      case 'rank':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 text-center ${rightBorder} ${
+                                              rIdx === 0 ? 'font-bold' : ''
+                                            } ${rowBorderB}`}
+                                          >
+                                            {rIdx + 1}
+                                          </td>
+                                        );
+                                      case 'team':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-3 text-left uppercase ${rightBorder} ${
+                                              rIdx === 0 ? 'font-bold' : ''
+                                            } ${rowBorderB}`}
+                                          >
+                                            {row.teamName}
+                                          </td>
+                                        );
+                                      case 'entries':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 text-center ${rightBorder} ${rowBorderB}`}
+                                          >
+                                            {row.entries}
+                                          </td>
+                                        );
+                                      case 'individual':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 text-center ${rightBorder} ${rowBorderB}`}
+                                          >
+                                            {row.individualPoints}
+                                          </td>
+                                        );
+                                      case 'group':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 text-center ${rightBorder} ${rowBorderB}`}
+                                          >
+                                            {row.groupPoints}
+                                          </td>
+                                        );
+                                      case 'total':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 text-center font-bold ${rightBorder} ${rowBorderB}`}
+                                          >
+                                            {row.totalPoints} PTS
+                                          </td>
+                                        );
+                                    }
+                                  })}
                                 </tr>
                               );
                             })
                           )}
                         </tbody>
                         <tfoot>
-                          <tr className={`${bandBg} border-t ${accentBorder} font-bold ${accentText}`}>
-                            <td colSpan={2} className="py-2.5 px-3 text-left uppercase tracking-wide">
-                              Grand Total
-                            </td>
-                            <td className={`py-2.5 px-2 text-center border-l border-dashed ${dashedBorder}`}>
-                              {grandTotalSummary.totalEntries}
-                            </td>
-                            <td className={`py-2.5 px-2 text-center border-l border-dashed ${dashedBorder}`}>
-                              {grandTotalSummary.totalIndividualPoints}
-                            </td>
-                            <td className={`py-2.5 px-2 text-center border-l border-dashed ${dashedBorder}`}>
-                              {grandTotalSummary.totalGroupPoints}
-                            </td>
-                            <td className={`py-2.5 px-2 text-center border-l border-dashed ${dashedBorder}`}>
-                              {grandTotalSummary.totalPoints} PTS
-                            </td>
-                          </tr>
+                          {(() => {
+                            const leadingCols = previewGrandCols.filter(
+                              (c) => c.key === 'rank' || c.key === 'team'
+                            );
+                            const numericCols = previewGrandCols.filter(
+                              (c) => c.key !== 'rank' && c.key !== 'team'
+                            );
+                            return (
+                              <tr className={`${bandBg} border-t ${accentBorder} font-bold ${accentText}`}>
+                                {leadingCols.length > 0 && (
+                                  <td
+                                    colSpan={leadingCols.length}
+                                    className="py-2.5 px-3 text-left uppercase tracking-wide"
+                                  >
+                                    Grand Total
+                                  </td>
+                                )}
+                                {numericCols.map((col, idx) => {
+                                  const leftBorder =
+                                    leadingCols.length > 0 || idx > 0
+                                      ? `border-l border-dashed ${dashedBorder}`
+                                      : '';
+                                  const val =
+                                    col.key === 'entries'
+                                      ? grandTotalSummary.totalEntries
+                                      : col.key === 'individual'
+                                        ? grandTotalSummary.totalIndividualPoints
+                                        : col.key === 'group'
+                                          ? grandTotalSummary.totalGroupPoints
+                                          : `${grandTotalSummary.totalPoints} PTS`;
+                                  return (
+                                    <td
+                                      key={col.key}
+                                      className={`py-2.5 px-2 text-center ${leftBorder}`}
+                                    >
+                                      {leadingCols.length === 0 ? `Total: ${val}` : val}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })()}
                         </tfoot>
                       </table>
                     </div>

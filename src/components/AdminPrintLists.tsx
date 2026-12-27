@@ -4,7 +4,40 @@ import { Download, FileText, Printer } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
 import { useToast } from '../context/ToastContext';
 import { drawAnekMalayalamMasthead } from '../lib/pdfMastheadFont';
+import {
+  PdfColumnSelector,
+  computePdfColumns,
+  toggleHiddenPdfColumn,
+  type PdfColumnDef,
+} from './PdfColumnSelector';
 import type { Candidate, ItemType, Program, Registration, Team } from '../types/festival';
+
+type ProgramListColKey = 'no' | 'code' | 'name' | 'format' | 'quota';
+type MemberListColKey = 'no' | 'chest' | 'name';
+type ContestantListColKey = 'no' | 'chest' | 'name' | 'team' | 'category' | 'remarks';
+
+const PROGRAM_LIST_COLUMNS: readonly PdfColumnDef<ProgramListColKey>[] = [
+  { key: 'no', label: 'No.', weight: 15 },
+  { key: 'code', label: 'Code', weight: 22 },
+  { key: 'name', label: 'Programme Name', weight: 78 },
+  { key: 'format', label: 'Format / Area', weight: 34 },
+  { key: 'quota', label: 'Quota', weight: 35 },
+];
+
+const MEMBER_LIST_COLUMNS: readonly PdfColumnDef<MemberListColKey>[] = [
+  { key: 'no', label: 'No.', weight: 11 },
+  { key: 'chest', label: 'Chest No.', weight: 22 },
+  { key: 'name', label: 'Candidate Name', weight: 59 },
+];
+
+const CONTESTANT_LIST_COLUMNS: readonly PdfColumnDef<ContestantListColKey>[] = [
+  { key: 'no', label: 'No.', weight: 11 },
+  { key: 'chest', label: 'Chest No.', weight: 25 },
+  { key: 'name', label: 'Candidate Name(s)', weight: 58 },
+  { key: 'team', label: 'Team Name', weight: 36 },
+  { key: 'category', label: 'Category', weight: 28 },
+  { key: 'remarks', label: 'Sign / Remarks', weight: 28 },
+];
 
 const INPUT_CLS =
   'rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none';
@@ -85,6 +118,104 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
   const [separatePagesByProgram, setSeparatePagesByProgram] = useState(true);
   const [includeEmptyPrograms, setIncludeEmptyPrograms] = useState(false);
   const [includeRemarksCol, setIncludeRemarksCol] = useState(true);
+
+  // Per-PDF column deletion state
+  const [hiddenProgCols, setHiddenProgCols] = useState<ProgramListColKey[]>([]);
+  const [hiddenMemberCols, setHiddenMemberCols] = useState<MemberListColKey[]>([]);
+  const [hiddenContestantCols, setHiddenContestantCols] = useState<ContestantListColKey[]>([]);
+
+  const effectiveHiddenProgCols = useMemo(() => {
+    const next = new Set<ProgramListColKey>(hiddenProgCols);
+    if (!includeProgramRules) next.add('quota');
+    else next.delete('quota');
+    if (next.size >= PROGRAM_LIST_COLUMNS.length) {
+      return Array.from(next).slice(0, PROGRAM_LIST_COLUMNS.length - 1);
+    }
+    return Array.from(next);
+  }, [hiddenProgCols, includeProgramRules]);
+
+  const effectiveHiddenContestantCols = useMemo(() => {
+    const next = new Set<ContestantListColKey>(hiddenContestantCols);
+    if (!includeRemarksCol) next.add('remarks');
+    else next.delete('remarks');
+    if (next.size >= CONTESTANT_LIST_COLUMNS.length) {
+      return Array.from(next).slice(0, CONTESTANT_LIST_COLUMNS.length - 1);
+    }
+    return Array.from(next);
+  }, [hiddenContestantCols, includeRemarksCol]);
+
+  const handleToggleProgCol = (key: ProgramListColKey) => {
+    if (key === 'quota') {
+      const nextShow = !includeProgramRules;
+      if (!nextShow && PROGRAM_LIST_COLUMNS.length - effectiveHiddenProgCols.length <= 1) {
+        notify('At least one column must remain visible.', 'warning');
+        return;
+      }
+      setIncludeProgramRules(nextShow);
+      return;
+    }
+    setHiddenProgCols((prev) => {
+      const currentEffective = Array.from(
+        new Set<ProgramListColKey>([...prev, ...(!includeProgramRules ? (['quota'] as const) : [])])
+      );
+      const { next, blocked } = toggleHiddenPdfColumn(currentEffective, key, PROGRAM_LIST_COLUMNS.length);
+      if (blocked) {
+        notify('At least one column must remain visible.', 'warning');
+        return prev;
+      }
+      return next.filter((k) => k !== 'quota');
+    });
+  };
+
+  const handleToggleMemberCol = (key: MemberListColKey) => {
+    setHiddenMemberCols((prev) => {
+      const { next, blocked } = toggleHiddenPdfColumn(prev, key, MEMBER_LIST_COLUMNS.length);
+      if (blocked) notify('At least one column must remain visible.', 'warning');
+      return next;
+    });
+  };
+
+  const handleToggleContestantCol = (key: ContestantListColKey) => {
+    if (key === 'remarks') {
+      const nextShow = !includeRemarksCol;
+      if (!nextShow && CONTESTANT_LIST_COLUMNS.length - effectiveHiddenContestantCols.length <= 1) {
+        notify('At least one column must remain visible.', 'warning');
+        return;
+      }
+      setIncludeRemarksCol(nextShow);
+      return;
+    }
+    setHiddenContestantCols((prev) => {
+      const currentEffective = Array.from(
+        new Set<ContestantListColKey>([...prev, ...(!includeRemarksCol ? (['remarks'] as const) : [])])
+      );
+      const { next, blocked } = toggleHiddenPdfColumn(
+        currentEffective,
+        key,
+        CONTESTANT_LIST_COLUMNS.length
+      );
+      if (blocked) {
+        notify('At least one column must remain visible.', 'warning');
+        return prev;
+      }
+      return next.filter((k) => k !== 'remarks');
+    });
+  };
+
+  const previewProgCols = useMemo(
+    () => computePdfColumns(PROGRAM_LIST_COLUMNS, effectiveHiddenProgCols, 0, 100),
+    [effectiveHiddenProgCols]
+  );
+
+  const previewMemberCols = useMemo(
+    () => computePdfColumns(MEMBER_LIST_COLUMNS, hiddenMemberCols, 0, 100),
+    [hiddenMemberCols]
+  );
+
+  const previewContestantCols = useMemo(
+    () => computePdfColumns(CONTESTANT_LIST_COLUMNS, effectiveHiddenContestantCols, 0, 100),
+    [effectiveHiddenContestantCols]
+  );
 
   useEffect(() => {
     if (isProgramContestants && initialProgramId) {
@@ -445,19 +576,10 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
       } = ctx;
 
       const xRight = marginX + contentW;
-
-      // Column widths summing to 184 mm
-      const colNoW = 15;
-      const colCodeW = 22;
-      const colFormatW = 34;
-      const colRulesW = includeProgramRules ? 35 : 0;
-      const colNameW = contentW - (colNoW + colCodeW + colFormatW + colRulesW);
-
-      const xNo = marginX;
-      const xCode = xNo + colNoW;
-      const xName = xCode + colCodeW;
-      const xFormat = xName + colNameW;
-      const xRules = xFormat + colFormatW;
+      const cols = computePdfColumns(PROGRAM_LIST_COLUMNS, effectiveHiddenProgCols, marginX, contentW);
+      const nameCol = cols.find((c) => c.key === 'name');
+      const formatCol = cols.find((c) => c.key === 'format');
+      const quotaCol = cols.find((c) => c.key === 'quota');
 
       const drawProgHeader = (startY: number): number => {
         const headerH = 8.2;
@@ -469,13 +591,9 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
         doc.setFont('times', 'bold');
         doc.setFontSize(9.0);
         doc.setTextColor(255, 255, 255);
-        doc.text('No.', xNo + colNoW / 2, startY + 5.4, { align: 'center' });
-        doc.text('Code', xCode + colCodeW / 2, startY + 5.4, { align: 'center' });
-        doc.text('Programme Name', xName + colNameW / 2, startY + 5.4, { align: 'center' });
-        doc.text('Format / Area', xFormat + colFormatW / 2, startY + 5.4, { align: 'center' });
-        if (includeProgramRules) {
-          doc.text('Quota', xRules + colRulesW / 2, startY + 5.4, { align: 'center' });
-        }
+        cols.forEach((col) => {
+          doc.text(col.label, col.x + col.width / 2, startY + 5.4, { align: 'center' });
+        });
         return startY + headerH;
       };
 
@@ -540,14 +658,18 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
 
             doc.setFont('times', 'normal');
             doc.setFontSize(8.8);
-            const nameLines = doc.splitTextToSize(prog.name.toUpperCase(), colNameW - 4.5) as string[];
-            const formatLines = [
-              prog.itemType.toUpperCase(),
-              ...((doc.splitTextToSize(prog.category.toUpperCase(), colFormatW - 3.5) as string[]) || []),
-            ];
+            const nameLines = nameCol
+              ? (doc.splitTextToSize(prog.name.toUpperCase(), Math.max(10, nameCol.width - 4.5)) as string[])
+              : [];
+            const formatLines = formatCol
+              ? [
+                  prog.itemType.toUpperCase(),
+                  ...((doc.splitTextToSize(prog.category.toUpperCase(), Math.max(10, formatCol.width - 3.5)) as string[]) || []),
+                ]
+              : [];
             const ruleText = formatProgramQuotaText(prog);
-            const ruleLines = includeProgramRules
-              ? (doc.splitTextToSize(ruleText, colRulesW - 4.5) as string[])
+            const ruleLines = quotaCol
+              ? (doc.splitTextToSize(ruleText, Math.max(10, quotaCol.width - 4.5)) as string[])
               : [];
 
             const maxLines = Math.max(nameLines.length, formatLines.length, ruleLines.length, 1);
@@ -570,51 +692,64 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
             }
 
             setDashed();
-            doc.line(xCode, y, xCode, y + rowH);
-            doc.line(xName, y, xName, y + rowH);
-            doc.line(xFormat, y, xFormat, y + rowH);
-            if (includeProgramRules) {
-              doc.line(xRules, y, xRules, y + rowH);
-            }
+            cols.forEach((col, cIdx) => {
+              if (cIdx > 0) doc.line(col.x, y, col.x, y + rowH);
+            });
             doc.setLineDashPattern([], 0);
 
-            doc.setFont('times', 'normal');
-            doc.setFontSize(8.8);
-            doc.setTextColor(...textRGB);
             const vMid = y + rowH / 2 + 1.1;
 
-            doc.text(String(sectionSeq).padStart(2, '0'), xNo + colNoW / 2, vMid, { align: 'center' });
-            doc.text(progCode, xCode + colCodeW / 2, vMid, { align: 'center' });
-
-            const nameStartY = y + (rowH - nameLines.length * 3.9) / 2 + 2.9;
-            nameLines.forEach((ln, i) => doc.text(ln, xName + 2.2, nameStartY + i * 3.9));
-
-            // Format + Discipline stacked cleanly in Format / Area column
-            const fmtStartY = y + (rowH - formatLines.length * 3.5) / 2 + 2.7;
-            formatLines.forEach((ln, i) => {
-              doc.setFont('times', i === 0 ? 'bold' : 'normal');
-              doc.setFontSize(i === 0 ? 8.1 : 7.4);
-              if (i === 0) {
-                doc.setTextColor(...textRGB);
-              } else {
-                doc.setTextColor(85, 85, 85);
+            cols.forEach((col) => {
+              switch (col.key) {
+                case 'no':
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(8.8);
+                  doc.setTextColor(...textRGB);
+                  doc.text(String(sectionSeq).padStart(2, '0'), col.x + col.width / 2, vMid, { align: 'center' });
+                  break;
+                case 'code':
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(8.8);
+                  doc.setTextColor(...textRGB);
+                  doc.text(progCode, col.x + col.width / 2, vMid, { align: 'center' });
+                  break;
+                case 'name': {
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(8.8);
+                  doc.setTextColor(...textRGB);
+                  const nameStartY = y + (rowH - nameLines.length * 3.9) / 2 + 2.9;
+                  nameLines.forEach((ln, i) => doc.text(ln, col.x + 2.2, nameStartY + i * 3.9));
+                  break;
+                }
+                case 'format': {
+                  const fmtStartY = y + (rowH - formatLines.length * 3.5) / 2 + 2.7;
+                  formatLines.forEach((ln, i) => {
+                    doc.setFont('times', i === 0 ? 'bold' : 'normal');
+                    doc.setFontSize(i === 0 ? 8.1 : 7.4);
+                    if (i === 0) {
+                      doc.setTextColor(...textRGB);
+                    } else {
+                      doc.setTextColor(85, 85, 85);
+                    }
+                    doc.text(ln, col.x + col.width / 2, fmtStartY + i * 3.5, { align: 'center' });
+                  });
+                  break;
+                }
+                case 'quota':
+                  doc.setTextColor(...textRGB);
+                  if (!isGeneralSection(prog.section)) {
+                    doc.setFont('times', 'normal');
+                    doc.setFontSize(9.0);
+                    doc.text(ruleText, col.x + col.width / 2, vMid, { align: 'center' });
+                  } else {
+                    doc.setFont('times', 'normal');
+                    doc.setFontSize(8.0);
+                    const ruleStartY = y + (rowH - ruleLines.length * 3.7) / 2 + 2.8;
+                    ruleLines.forEach((ln, i) => doc.text(ln, col.x + 2.2, ruleStartY + i * 3.7));
+                  }
+                  break;
               }
-              doc.text(ln, xFormat + colFormatW / 2, fmtStartY + i * 3.5, { align: 'center' });
             });
-
-            if (includeProgramRules) {
-              doc.setTextColor(...textRGB);
-              if (!isGeneralSection(prog.section)) {
-                doc.setFont('times', 'normal');
-                doc.setFontSize(9.0);
-                doc.text(ruleText, xRules + colRulesW / 2, vMid, { align: 'center' });
-              } else {
-                doc.setFont('times', 'normal');
-                doc.setFontSize(8.0);
-                const ruleStartY = y + (rowH - ruleLines.length * 3.7) / 2 + 2.8;
-                ruleLines.forEach((ln, i) => doc.text(ln, xRules + 2.2, ruleStartY + i * 3.7));
-              }
-            }
 
             y += rowH;
           });
@@ -670,12 +805,8 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
       const rightX = marginX + halfW + gutter;
       const centerLineX = pageW / 2;
 
-      // Exact 3 columns inside each 92 mm vertical half: No. | Chest No. | Candidate Name
-      const colNoW = 11;
-      const colChestW = 22;
-      const colNameW = halfW - (colNoW + colChestW); // 59 mm
-
       const drawHalfHeader = (boxX: number, startY: number): number => {
+        const cols = computePdfColumns(MEMBER_LIST_COLUMNS, hiddenMemberCols, boxX, halfW);
         const headerH = 7.4;
         doc.setFillColor(...primaryRGB);
         doc.rect(boxX, startY, halfW, headerH, 'F');
@@ -685,15 +816,18 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
         doc.setFont('times', 'bold');
         doc.setFontSize(8.5);
         doc.setTextColor(255, 255, 255);
-        doc.text('No.', boxX + colNoW / 2, startY + 4.9, { align: 'center' });
-        doc.text('Chest No.', boxX + colNoW + colChestW / 2, startY + 4.9, { align: 'center' });
-        doc.text('Candidate Name', boxX + colNoW + colChestW + colNameW / 2, startY + 4.9, { align: 'center' });
+        cols.forEach((col) => {
+          doc.text(col.label, col.x + col.width / 2, startY + 4.9, { align: 'center' });
+        });
         return startY + headerH;
       };
 
       // Draw H1, H2, Document Label in Anek Malayalam ONCE at the very top of Page 1
       const page1StartY = await drawTopMasthead();
       let lastBottomY = page1StartY;
+      const nameMeasureCol = computePdfColumns(MEMBER_LIST_COLUMNS, hiddenMemberCols, 0, halfW).find(
+        (c) => c.key === 'name'
+      );
 
       teamPairs.forEach((pair, pairIdx) => {
         if (pairIdx > 0) {
@@ -706,8 +840,10 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
           const rows = members.map((cand, idx) => {
             doc.setFont('times', 'normal');
             doc.setFontSize(8.3);
-            const nameLines = doc.splitTextToSize(cand.name.toUpperCase(), colNameW - 3.5) as string[];
-            const rowH = Math.max(6.8, nameLines.length * 3.6 + 2.8);
+            const nameLines = nameMeasureCol
+              ? (doc.splitTextToSize(cand.name.toUpperCase(), Math.max(10, nameMeasureCol.width - 3.5)) as string[])
+              : [];
+            const rowH = Math.max(6.8, Math.max(nameLines.length, 1) * 3.6 + 2.8);
             return {
               num: String(idx + 1).padStart(2, '0'),
               chest: cand.chestNumber.toUpperCase(),
@@ -728,13 +864,11 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
           let maxSliceBottomY = sliceTopY;
 
           preparedHalves.forEach((half, sideIdx) => {
-            // Skip drawing on continuation slice if this half already finished
             if (!isFirstSliceForPair && half.cursor >= half.rows.length) return;
 
             const boxX = sideIdx === 0 ? leftX : rightX;
             const boxRight = boxX + halfW;
-            const xChest = boxX + colNoW;
-            const xName = xChest + colChestW;
+            const cols = computePdfColumns(MEMBER_LIST_COLUMNS, hiddenMemberCols, boxX, halfW);
 
             const pillLabel = isFirstSliceForPair
               ? `${half.team.name} (${half.team.code})`
@@ -763,8 +897,9 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                 }
 
                 setDashed();
-                doc.line(xChest, y, xChest, y + row.rowH);
-                doc.line(xName, y, xName, y + row.rowH);
+                cols.forEach((col, cIdx) => {
+                  if (cIdx > 0) doc.line(col.x, y, col.x, y + row.rowH);
+                });
                 doc.setLineDashPattern([], 0);
 
                 doc.setFont('times', 'normal');
@@ -772,12 +907,17 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                 doc.setTextColor(...textRGB);
                 const vMid = y + row.rowH / 2 + 1.0;
 
-                doc.text(row.num, boxX + colNoW / 2, vMid, { align: 'center' });
-                doc.text(row.chest, xChest + colChestW / 2, vMid, { align: 'center' });
-
-                const nameStartY = y + (row.rowH - row.nameLines.length * 3.6) / 2 + 2.7;
-                row.nameLines.forEach((ln, i) => {
-                  doc.text(ln, xName + 1.8, nameStartY + i * 3.6);
+                cols.forEach((col) => {
+                  if (col.key === 'no') {
+                    doc.text(row.num, col.x + col.width / 2, vMid, { align: 'center' });
+                  } else if (col.key === 'chest') {
+                    doc.text(row.chest, col.x + col.width / 2, vMid, { align: 'center' });
+                  } else if (col.key === 'name') {
+                    const nameStartY = y + (row.rowH - row.nameLines.length * 3.6) / 2 + 2.7;
+                    row.nameLines.forEach((ln, i) => {
+                      doc.text(ln, col.x + 1.8, nameStartY + i * 3.6);
+                    });
+                  }
                 });
 
                 y += row.rowH;
@@ -844,21 +984,15 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
       } = ctx;
 
       const xRight = marginX + contentW;
-
-      // Column widths summing to 186 mm
-      const colNoW = 11;
-      const colChestW = 25;
-      const colTeamW = 36;
-      const colCatW = 28;
-      const colSignW = includeRemarksCol ? 28 : 0;
-      const colNameW = contentW - (colNoW + colChestW + colTeamW + colCatW + colSignW);
-
-      const xNo = marginX;
-      const xChest = xNo + colNoW;
-      const xName = xChest + colChestW;
-      const xTeam = xName + colNameW;
-      const xCat = xTeam + colTeamW;
-      const xSign = xCat + colCatW;
+      const cols = computePdfColumns(
+        CONTESTANT_LIST_COLUMNS,
+        effectiveHiddenContestantCols,
+        marginX,
+        contentW
+      );
+      const nameCol = cols.find((c) => c.key === 'name');
+      const teamCol = cols.find((c) => c.key === 'team');
+      const catCol = cols.find((c) => c.key === 'category');
 
       const drawHeader = (startY: number): number => {
         const headerH = 8.0;
@@ -870,14 +1004,9 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
         doc.setFont('times', 'bold');
         doc.setFontSize(8.4);
         doc.setTextColor(255, 255, 255);
-        doc.text('No.', xNo + colNoW / 2, startY + 5.2, { align: 'center' });
-        doc.text('Chest No.', xChest + colChestW / 2, startY + 5.2, { align: 'center' });
-        doc.text('Candidate Name(s)', xName + colNameW / 2, startY + 5.2, { align: 'center' });
-        doc.text('Team Name', xTeam + colTeamW / 2, startY + 5.2, { align: 'center' });
-        doc.text('Category', xCat + colCatW / 2, startY + 5.2, { align: 'center' });
-        if (includeRemarksCol) {
-          doc.text('Sign / Remarks', xSign + colSignW / 2, startY + 5.2, { align: 'center' });
-        }
+        cols.forEach((col) => {
+          doc.text(col.label, col.x + col.width / 2, startY + 5.2, { align: 'center' });
+        });
         return startY + headerH;
       };
 
@@ -937,15 +1066,28 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
             doc.setFont('times', 'normal');
             doc.setFontSize(8.4);
             const chestLines = entry.reg.chestNumbers.map((c) => c.toUpperCase());
-            const nameLines = entry.reg.candidateNames.flatMap(
-              (n) => doc.splitTextToSize(n.toUpperCase(), colNameW - 3.6) as string[]
+            const nameLines = nameCol
+              ? entry.reg.candidateNames.flatMap(
+                  (n) => doc.splitTextToSize(n.toUpperCase(), Math.max(10, nameCol.width - 3.6)) as string[]
+                )
+              : [];
+            const teamLines = teamCol
+              ? (doc.splitTextToSize(
+                  `${entry.teamName.toUpperCase()} (${entry.teamCode})`,
+                  Math.max(10, teamCol.width - 3.2)
+                ) as string[])
+              : [];
+            const catLines = catCol
+              ? (doc.splitTextToSize(entry.categoryLabel.toUpperCase(), Math.max(10, catCol.width - 2.8)) as string[])
+              : [];
+            const hasChest = cols.some((c) => c.key === 'chest');
+            const maxLines = Math.max(
+              hasChest ? chestLines.length : 0,
+              nameLines.length,
+              teamLines.length,
+              catLines.length,
+              1
             );
-            const teamLines = doc.splitTextToSize(
-              `${entry.teamName.toUpperCase()} (${entry.teamCode})`,
-              colTeamW - 3.2
-            ) as string[];
-            const catLines = doc.splitTextToSize(entry.categoryLabel.toUpperCase(), colCatW - 2.8) as string[];
-            const maxLines = Math.max(chestLines.length, nameLines.length, teamLines.length, catLines.length, 1);
             const rowH = Math.max(7.8, maxLines * 3.7 + 3.0);
 
             if (y + rowH > bottomLimitY) {
@@ -963,42 +1105,60 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
             }
 
             setDashed();
-            doc.line(xChest, y, xChest, y + rowH);
-            doc.line(xName, y, xName, y + rowH);
-            doc.line(xTeam, y, xTeam, y + rowH);
-            doc.line(xCat, y, xCat, y + rowH);
-            if (includeRemarksCol) doc.line(xSign, y, xSign, y + rowH);
+            cols.forEach((col, cIdx) => {
+              if (cIdx > 0) doc.line(col.x, y, col.x, y + rowH);
+            });
             doc.setLineDashPattern([], 0);
 
             doc.setTextColor(...textRGB);
             const vMid = y + rowH / 2 + 1.0;
 
-            doc.setFont('times', 'normal');
-            doc.setFontSize(8.4);
-            doc.text(String(idx + 1).padStart(2, '0'), xNo + colNoW / 2, vMid, { align: 'center' });
-
-            const chestStartY = y + (rowH - chestLines.length * 3.7) / 2 + 2.7;
-            chestLines.forEach((ln, i) => {
-              doc.text(ln, xChest + colChestW / 2, chestStartY + i * 3.7, { align: 'center' });
-            });
-
-            const nameStartY = y + (rowH - nameLines.length * 3.7) / 2 + 2.7;
-            nameLines.forEach((ln, i) => {
-              doc.text(ln, xName + 1.8, nameStartY + i * 3.7);
-            });
-
-            const teamStartY = y + (rowH - teamLines.length * 3.6) / 2 + 2.6;
-            doc.setFont('times', 'bold');
-            doc.setFontSize(7.8);
-            teamLines.forEach((ln, i) => {
-              doc.text(ln, xTeam + colTeamW / 2, teamStartY + i * 3.6, { align: 'center' });
-            });
-
-            const catStartY = y + (rowH - catLines.length * 3.6) / 2 + 2.6;
-            doc.setFont('times', 'normal');
-            doc.setFontSize(7.6);
-            catLines.forEach((ln, i) => {
-              doc.text(ln, xCat + colCatW / 2, catStartY + i * 3.6, { align: 'center' });
+            cols.forEach((col) => {
+              switch (col.key) {
+                case 'no':
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(8.4);
+                  doc.text(String(idx + 1).padStart(2, '0'), col.x + col.width / 2, vMid, { align: 'center' });
+                  break;
+                case 'chest': {
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(8.4);
+                  const chestStartY = y + (rowH - chestLines.length * 3.7) / 2 + 2.7;
+                  chestLines.forEach((ln, i) => {
+                    doc.text(ln, col.x + col.width / 2, chestStartY + i * 3.7, { align: 'center' });
+                  });
+                  break;
+                }
+                case 'name': {
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(8.4);
+                  const nameStartY = y + (rowH - nameLines.length * 3.7) / 2 + 2.7;
+                  nameLines.forEach((ln, i) => {
+                    doc.text(ln, col.x + 1.8, nameStartY + i * 3.7);
+                  });
+                  break;
+                }
+                case 'team': {
+                  const teamStartY = y + (rowH - teamLines.length * 3.6) / 2 + 2.6;
+                  doc.setFont('times', 'bold');
+                  doc.setFontSize(7.8);
+                  teamLines.forEach((ln, i) => {
+                    doc.text(ln, col.x + col.width / 2, teamStartY + i * 3.6, { align: 'center' });
+                  });
+                  break;
+                }
+                case 'category': {
+                  const catStartY = y + (rowH - catLines.length * 3.6) / 2 + 2.6;
+                  doc.setFont('times', 'normal');
+                  doc.setFontSize(7.6);
+                  catLines.forEach((ln, i) => {
+                    doc.text(ln, col.x + col.width / 2, catStartY + i * 3.6, { align: 'center' });
+                  });
+                  break;
+                }
+                case 'remarks':
+                  break;
+              }
             });
 
             y += rowH;
@@ -1206,6 +1366,17 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                 <span>Show Quota</span>
               </label>
             </div>
+
+            <PdfColumnSelector
+              label="Programme List Columns (click × to delete)"
+              columns={PROGRAM_LIST_COLUMNS}
+              hiddenKeys={effectiveHiddenProgCols}
+              onToggle={handleToggleProgCol}
+              onReset={() => {
+                setHiddenProgCols([]);
+                setIncludeProgramRules(true);
+              }}
+            />
           </div>
         ) : isProgramContestants ? (
           <div className="space-y-3">
@@ -1316,50 +1487,71 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                 {programContestantGroups.length} {programContestantGroups.length === 1 ? 'programme' : 'programmes'} · {totalContestantEntries} {totalContestantEntries === 1 ? 'entry' : 'entries'}
               </span>
             </div>
+
+            <PdfColumnSelector
+              label="Contestants List Columns (click × to delete)"
+              columns={CONTESTANT_LIST_COLUMNS}
+              hiddenKeys={effectiveHiddenContestantCols}
+              onToggle={handleToggleContestantCol}
+              onReset={() => {
+                setHiddenContestantCols([]);
+                setIncludeRemarksCol(true);
+              }}
+            />
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Team / House Filter</label>
-              <select
-                value={selectedTeamId}
-                onChange={(e) => setSelectedTeamId(e.target.value)}
-                className={`w-full ${INPUT_CLS}`}
-              >
-                <option value="ALL">All Teams ({teams.length})</option>
-                {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.code})
-                  </option>
-                ))}
-              </select>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Team / House Filter</label>
+                <select
+                  value={selectedTeamId}
+                  onChange={(e) => setSelectedTeamId(e.target.value)}
+                  className={`w-full ${INPUT_CLS}`}
+                >
+                  <option value="ALL">All Teams ({teams.length})</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} ({t.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Section Filter</label>
+                <select
+                  value={selectedSection}
+                  onChange={(e) => setSelectedSection(e.target.value)}
+                  className={`w-full ${INPUT_CLS}`}
+                >
+                  <option value="ALL">All Sections</option>
+                  {settings.sections.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Sort Members By</label>
+                <select
+                  value={memberSort}
+                  onChange={(e) => setMemberSort(e.target.value as 'chest' | 'name')}
+                  className={`w-full ${INPUT_CLS}`}
+                >
+                  <option value="chest">Chest Number</option>
+                  <option value="name">Alphabetical Name</option>
+                </select>
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Section Filter</label>
-              <select
-                value={selectedSection}
-                onChange={(e) => setSelectedSection(e.target.value)}
-                className={`w-full ${INPUT_CLS}`}
-              >
-                <option value="ALL">All Sections</option>
-                {settings.sections.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Sort Members By</label>
-              <select
-                value={memberSort}
-                onChange={(e) => setMemberSort(e.target.value as 'chest' | 'name')}
-                className={`w-full ${INPUT_CLS}`}
-              >
-                <option value="chest">Chest Number</option>
-                <option value="name">Alphabetical Name</option>
-              </select>
-            </div>
+
+            <PdfColumnSelector
+              label="Candidates List Columns (click × to delete)"
+              columns={MEMBER_LIST_COLUMNS}
+              hiddenKeys={hiddenMemberCols}
+              onToggle={handleToggleMemberCol}
+              onReset={() => setHiddenMemberCols([])}
+            />
           </div>
         )}
 
@@ -1454,13 +1646,15 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                             >
                               <thead>
                                 <tr className={`${headerBg} text-white font-bold`}>
-                                  <th className="py-2.5 px-2 text-center w-[8%]">No.</th>
-                                  <th className="py-2.5 px-2 text-center w-[12%]">Code</th>
-                                  <th className="py-2.5 px-3 text-center">Programme Name</th>
-                                  <th className="py-2.5 px-2 text-center w-[20%]">Format / Area</th>
-                                  {includeProgramRules && (
-                                    <th className="py-2.5 px-2.5 text-center w-[20%]">Quota</th>
-                                  )}
+                                  {previewProgCols.map((col) => (
+                                    <th
+                                      key={col.key}
+                                      style={{ width: `${col.percent}%` }}
+                                      className={`py-2.5 ${col.key === 'name' ? 'px-3' : col.key === 'quota' ? 'px-2.5' : 'px-2'} text-center`}
+                                    >
+                                      {col.label}
+                                    </th>
+                                  ))}
                                 </tr>
                               </thead>
                               <tbody>
@@ -1474,40 +1668,64 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
 
                                   return (
                                     <tr key={prog.id} className="print-break-inside-avoid bg-white">
-                                      <td
-                                        className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                      >
-                                        {String(seq).padStart(2, '0')}
-                                      </td>
-                                      <td
-                                        className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                      >
-                                        {progCode}
-                                      </td>
-                                      <td
-                                        className={`py-2 px-3 text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                      >
-                                        {prog.name}
-                                      </td>
-                                      <td
-                                        className={`py-2 px-2 text-center align-middle uppercase ${
-                                          includeProgramRules ? `border-r border-dashed ${dashedBorder} ` : ''
-                                        }${rowBorderB}`}
-                                      >
-                                        <div className="font-semibold text-[11.5px]">{prog.itemType}</div>
-                                        <div className="text-[10.5px] text-neutral-600">{prog.category}</div>
-                                      </td>
-                                      {includeProgramRules && (
-                                        <td
-                                          className={`py-2 px-2.5 align-middle uppercase ${
-                                            isGeneralSection(prog.section)
-                                              ? 'text-left text-[11px]'
-                                              : 'text-center text-xs font-medium'
-                                          } ${rowBorderB}`}
-                                        >
-                                          {formatProgramQuotaText(prog)}
-                                        </td>
-                                      )}
+                                      {previewProgCols.map((col, cIdx) => {
+                                        const rightBorder =
+                                          cIdx < previewProgCols.length - 1
+                                            ? `border-r border-dashed ${dashedBorder}`
+                                            : '';
+                                        switch (col.key) {
+                                          case 'no':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-2 px-2 text-center align-middle whitespace-nowrap ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                {String(seq).padStart(2, '0')}
+                                              </td>
+                                            );
+                                          case 'code':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-2 px-2 text-center align-middle whitespace-nowrap ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                {progCode}
+                                              </td>
+                                            );
+                                          case 'name':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-2 px-3 text-left align-middle uppercase ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                {prog.name}
+                                              </td>
+                                            );
+                                          case 'format':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-2 px-2 text-center align-middle uppercase ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                <div className="font-semibold text-[11.5px]">{prog.itemType}</div>
+                                                <div className="text-[10.5px] text-neutral-600">{prog.category}</div>
+                                              </td>
+                                            );
+                                          case 'quota':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-2 px-2.5 align-middle uppercase ${
+                                                  isGeneralSection(prog.section)
+                                                    ? 'text-left text-[11px]'
+                                                    : 'text-center text-xs font-medium'
+                                                } ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                {formatProgramQuotaText(prog)}
+                                              </td>
+                                            );
+                                        }
+                                      })}
                                     </tr>
                                   );
                                 })}
@@ -1591,21 +1809,22 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                       >
                         <thead>
                           <tr className={`${headerBg} text-white font-bold`}>
-                            <th className="py-2.5 px-2 text-center w-[7%]">No.</th>
-                            <th className="py-2.5 px-2 text-center w-[14%]">Chest No.</th>
-                            <th className="py-2.5 px-2.5 text-center">Candidate Name(s)</th>
-                            <th className="py-2.5 px-2 text-center w-[20%]">Team Name</th>
-                            <th className="py-2.5 px-2 text-center w-[16%]">Category</th>
-                            {includeRemarksCol && (
-                              <th className="py-2.5 px-2 text-center w-[15%]">Sign / Remarks</th>
-                            )}
+                            {previewContestantCols.map((col) => (
+                              <th
+                                key={col.key}
+                                style={{ width: `${col.percent}%` }}
+                                className={`py-2.5 ${col.key === 'name' ? 'px-2.5' : 'px-2'} text-center`}
+                              >
+                                {col.label}
+                              </th>
+                            ))}
                           </tr>
                         </thead>
                         <tbody>
                           {group.entries.length === 0 ? (
                             <tr>
                               <td
-                                colSpan={includeRemarksCol ? 6 : 5}
+                                colSpan={previewContestantCols.length}
                                 className="px-3 py-6 text-center italic text-neutral-600"
                               >
                                 No contestants registered yet for this programme.
@@ -1617,33 +1836,77 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                               const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
                               return (
                                 <tr key={entry.reg.id} className="print-break-inside-avoid bg-white">
-                                  <td className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
-                                    {String(idx + 1).padStart(2, '0')}
-                                  </td>
-                                  <td className={`py-2 px-2 text-center align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
-                                    {entry.reg.chestNumbers.map((ch, i) => (
-                                      <div key={`${entry.reg.id}-ch-${i}`} className="font-mono text-[11px] leading-snug">
-                                        {ch}
-                                      </div>
-                                    ))}
-                                  </td>
-                                  <td className={`py-2 px-2.5 text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
-                                    {entry.reg.candidateNames.map((nm, i) => (
-                                      <div key={`${entry.reg.id}-nm-${i}`} className="leading-snug">
-                                        {nm}
-                                      </div>
-                                    ))}
-                                  </td>
-                                  <td className={`py-2 px-2 text-center align-middle uppercase font-semibold text-[11px] border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
-                                    {entry.teamName}
-                                    <span className="block font-normal text-[10px] text-neutral-600">
-                                      ({entry.teamCode})
-                                    </span>
-                                  </td>
-                                  <td className={`py-2 px-2 text-center align-middle uppercase text-[11px] ${includeRemarksCol ? `border-r border-dashed ${dashedBorder} ` : ''}${rowBorderB}`}>
-                                    {entry.categoryLabel}
-                                  </td>
-                                  {includeRemarksCol && <td className={`py-2 px-2 ${rowBorderB}`} />}
+                                  {previewContestantCols.map((col, cIdx) => {
+                                    const rightBorder =
+                                      cIdx < previewContestantCols.length - 1
+                                        ? `border-r border-dashed ${dashedBorder}`
+                                        : '';
+                                    switch (col.key) {
+                                      case 'no':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 text-center align-middle whitespace-nowrap ${rightBorder} ${rowBorderB}`}
+                                          >
+                                            {String(idx + 1).padStart(2, '0')}
+                                          </td>
+                                        );
+                                      case 'chest':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 text-center align-middle uppercase ${rightBorder} ${rowBorderB}`}
+                                          >
+                                            {entry.reg.chestNumbers.map((ch, i) => (
+                                              <div key={`${entry.reg.id}-ch-${i}`} className="font-mono text-[11px] leading-snug">
+                                                {ch}
+                                              </div>
+                                            ))}
+                                          </td>
+                                        );
+                                      case 'name':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2.5 text-left align-middle uppercase ${rightBorder} ${rowBorderB}`}
+                                          >
+                                            {entry.reg.candidateNames.map((nm, i) => (
+                                              <div key={`${entry.reg.id}-nm-${i}`} className="leading-snug">
+                                                {nm}
+                                              </div>
+                                            ))}
+                                          </td>
+                                        );
+                                      case 'team':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 text-center align-middle uppercase font-semibold text-[11px] ${rightBorder} ${rowBorderB}`}
+                                          >
+                                            {entry.teamName}
+                                            <span className="block font-normal text-[10px] text-neutral-600">
+                                              ({entry.teamCode})
+                                            </span>
+                                          </td>
+                                        );
+                                      case 'category':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 text-center align-middle uppercase text-[11px] ${rightBorder} ${rowBorderB}`}
+                                          >
+                                            {entry.categoryLabel}
+                                          </td>
+                                        );
+                                      case 'remarks':
+                                        return (
+                                          <td
+                                            key={col.key}
+                                            className={`py-2 px-2 ${rightBorder} ${rowBorderB}`}
+                                          />
+                                        );
+                                    }
+                                  })}
                                 </tr>
                               );
                             })
@@ -1727,13 +1990,15 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                                   >
                                     <thead>
                                       <tr className={`${headerBg} text-white font-bold`}>
-                                        <th className="py-2.5 px-2 text-center w-[8%]">No.</th>
-                                        <th className="py-2.5 px-2 text-center w-[12%]">Code</th>
-                                        <th className="py-2.5 px-3 text-center">Programme Name</th>
-                                        <th className="py-2.5 px-2 text-center w-[20%]">Format / Area</th>
-                                        {includeProgramRules && (
-                                          <th className="py-2.5 px-2.5 text-center w-[20%]">Quota</th>
-                                        )}
+                                        {previewProgCols.map((col) => (
+                                          <th
+                                            key={col.key}
+                                            style={{ width: `${col.percent}%` }}
+                                            className={`py-2.5 ${col.key === 'name' ? 'px-3' : col.key === 'quota' ? 'px-2.5' : 'px-2'} text-center`}
+                                          >
+                                            {col.label}
+                                          </th>
+                                        ))}
                                       </tr>
                                     </thead>
                                     <tbody>
@@ -1747,40 +2012,64 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
 
                                         return (
                                           <tr key={prog.id} className="print-break-inside-avoid bg-white">
-                                            <td
-                                              className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                            >
-                                              {String(seq).padStart(2, '0')}
-                                            </td>
-                                            <td
-                                              className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                            >
-                                              {progCode}
-                                            </td>
-                                            <td
-                                              className={`py-2 px-3 text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                            >
-                                              {prog.name}
-                                            </td>
-                                            <td
-                                              className={`py-2 px-2 text-center align-middle uppercase ${
-                                                includeProgramRules ? `border-r border-dashed ${dashedBorder} ` : ''
-                                              }${rowBorderB}`}
-                                            >
-                                              <div className="font-semibold text-[11.5px]">{prog.itemType}</div>
-                                              <div className="text-[10.5px] text-neutral-600">{prog.category}</div>
-                                            </td>
-                                            {includeProgramRules && (
-                                              <td
-                                                className={`py-2 px-2.5 align-middle uppercase ${
-                                                  isGeneralSection(prog.section)
-                                                    ? 'text-left text-[11px]'
-                                                    : 'text-center text-xs font-medium'
-                                                } ${rowBorderB}`}
-                                              >
-                                                {formatProgramQuotaText(prog)}
-                                              </td>
-                                            )}
+                                            {previewProgCols.map((col, cIdx) => {
+                                              const rightBorder =
+                                                cIdx < previewProgCols.length - 1
+                                                  ? `border-r border-dashed ${dashedBorder}`
+                                                  : '';
+                                              switch (col.key) {
+                                                case 'no':
+                                                  return (
+                                                    <td
+                                                      key={col.key}
+                                                      className={`py-2 px-2 text-center align-middle whitespace-nowrap ${rightBorder} ${rowBorderB}`}
+                                                    >
+                                                      {String(seq).padStart(2, '0')}
+                                                    </td>
+                                                  );
+                                                case 'code':
+                                                  return (
+                                                    <td
+                                                      key={col.key}
+                                                      className={`py-2 px-2 text-center align-middle whitespace-nowrap ${rightBorder} ${rowBorderB}`}
+                                                    >
+                                                      {progCode}
+                                                    </td>
+                                                  );
+                                                case 'name':
+                                                  return (
+                                                    <td
+                                                      key={col.key}
+                                                      className={`py-2 px-3 text-left align-middle uppercase ${rightBorder} ${rowBorderB}`}
+                                                    >
+                                                      {prog.name}
+                                                    </td>
+                                                  );
+                                                case 'format':
+                                                  return (
+                                                    <td
+                                                      key={col.key}
+                                                      className={`py-2 px-2 text-center align-middle uppercase ${rightBorder} ${rowBorderB}`}
+                                                    >
+                                                      <div className="font-semibold text-[11.5px]">{prog.itemType}</div>
+                                                      <div className="text-[10.5px] text-neutral-600">{prog.category}</div>
+                                                    </td>
+                                                  );
+                                                case 'quota':
+                                                  return (
+                                                    <td
+                                                      key={col.key}
+                                                      className={`py-2 px-2.5 align-middle uppercase ${
+                                                        isGeneralSection(prog.section)
+                                                          ? 'text-left text-[11px]'
+                                                          : 'text-center text-xs font-medium'
+                                                      } ${rightBorder} ${rowBorderB}`}
+                                                    >
+                                                      {formatProgramQuotaText(prog)}
+                                                    </td>
+                                                  );
+                                              }
+                                            })}
                                           </tr>
                                         );
                                       })}
@@ -1818,21 +2107,22 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                           <table className={`w-full border-collapse border-2 ${accentBorder} text-xs text-neutral-900`}>
                             <thead>
                               <tr className={`${headerBg} text-white font-bold`}>
-                                <th className="py-2 px-2 text-center w-[7%]">No.</th>
-                                <th className="py-2 px-2 text-center w-[14%]">Chest No.</th>
-                                <th className="py-2 px-2.5 text-center">Candidate Name(s)</th>
-                                <th className="py-2 px-2 text-center w-[20%]">Team Name</th>
-                                <th className="py-2 px-2 text-center w-[16%]">Category</th>
-                                {includeRemarksCol && (
-                                  <th className="py-2 px-2 text-center w-[15%]">Sign / Remarks</th>
-                                )}
+                                {previewContestantCols.map((col) => (
+                                  <th
+                                    key={col.key}
+                                    style={{ width: `${col.percent}%` }}
+                                    className={`py-2 ${col.key === 'name' ? 'px-2.5' : 'px-2'} text-center`}
+                                  >
+                                    {col.label}
+                                  </th>
+                                ))}
                               </tr>
                             </thead>
                             <tbody>
                               {group.entries.length === 0 ? (
                                 <tr>
                                   <td
-                                    colSpan={includeRemarksCol ? 6 : 5}
+                                    colSpan={previewContestantCols.length}
                                     className="px-3 py-5 text-center italic text-neutral-600"
                                   >
                                     No contestants registered yet for this programme.
@@ -1844,33 +2134,77 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                                   const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
                                   return (
                                     <tr key={entry.reg.id} className="print-break-inside-avoid bg-white">
-                                      <td className={`py-1.5 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
-                                        {String(idx + 1).padStart(2, '0')}
-                                      </td>
-                                      <td className={`py-1.5 px-2 text-center align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
-                                        {entry.reg.chestNumbers.map((ch, i) => (
-                                          <div key={`${entry.reg.id}-ch-${i}`} className="font-mono text-[11px] leading-snug">
-                                            {ch}
-                                          </div>
-                                        ))}
-                                      </td>
-                                      <td className={`py-1.5 px-2.5 text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
-                                        {entry.reg.candidateNames.map((nm, i) => (
-                                          <div key={`${entry.reg.id}-nm-${i}`} className="leading-snug">
-                                            {nm}
-                                          </div>
-                                        ))}
-                                      </td>
-                                      <td className={`py-1.5 px-2 text-center align-middle uppercase font-semibold text-[11px] border-r border-dashed ${dashedBorder} ${rowBorderB}`}>
-                                        {entry.teamName}
-                                        <span className="block font-normal text-[10px] text-neutral-600">
-                                          ({entry.teamCode})
-                                        </span>
-                                      </td>
-                                      <td className={`py-1.5 px-2 text-center align-middle uppercase text-[11px] ${includeRemarksCol ? `border-r border-dashed ${dashedBorder} ` : ''}${rowBorderB}`}>
-                                        {entry.categoryLabel}
-                                      </td>
-                                      {includeRemarksCol && <td className={`py-1.5 px-2 ${rowBorderB}`} />}
+                                      {previewContestantCols.map((col, cIdx) => {
+                                        const rightBorder =
+                                          cIdx < previewContestantCols.length - 1
+                                            ? `border-r border-dashed ${dashedBorder}`
+                                            : '';
+                                        switch (col.key) {
+                                          case 'no':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-1.5 px-2 text-center align-middle whitespace-nowrap ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                {String(idx + 1).padStart(2, '0')}
+                                              </td>
+                                            );
+                                          case 'chest':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-1.5 px-2 text-center align-middle uppercase ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                {entry.reg.chestNumbers.map((ch, i) => (
+                                                  <div key={`${entry.reg.id}-ch-${i}`} className="font-mono text-[11px] leading-snug">
+                                                    {ch}
+                                                  </div>
+                                                ))}
+                                              </td>
+                                            );
+                                          case 'name':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-1.5 px-2.5 text-left align-middle uppercase ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                {entry.reg.candidateNames.map((nm, i) => (
+                                                  <div key={`${entry.reg.id}-nm-${i}`} className="leading-snug">
+                                                    {nm}
+                                                  </div>
+                                                ))}
+                                              </td>
+                                            );
+                                          case 'team':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-1.5 px-2 text-center align-middle uppercase font-semibold text-[11px] ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                {entry.teamName}
+                                                <span className="block font-normal text-[10px] text-neutral-600">
+                                                  ({entry.teamCode})
+                                                </span>
+                                              </td>
+                                            );
+                                          case 'category':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-1.5 px-2 text-center align-middle uppercase text-[11px] ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                {entry.categoryLabel}
+                                              </td>
+                                            );
+                                          case 'remarks':
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-1.5 px-2 ${rightBorder} ${rowBorderB}`}
+                                              />
+                                            );
+                                        }
+                                      })}
                                     </tr>
                                   );
                                 })
@@ -1908,15 +2242,24 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                               >
                                 <thead>
                                   <tr className={`${headerBg} text-white font-bold`}>
-                                    <th className="py-2 px-1.5 text-center w-[13%]">No.</th>
-                                    <th className="py-2 px-1.5 text-center w-[25%]">Chest No.</th>
-                                    <th className="py-2 px-2 text-center">Candidate Name</th>
+                                    {previewMemberCols.map((col) => (
+                                      <th
+                                        key={col.key}
+                                        style={{ width: `${col.percent}%` }}
+                                        className={`py-2 ${col.key === 'name' ? 'px-2' : 'px-1.5'} text-center`}
+                                      >
+                                        {col.label}
+                                      </th>
+                                    ))}
                                   </tr>
                                 </thead>
                                 <tbody>
                                   {members.length === 0 ? (
                                     <tr>
-                                      <td colSpan={3} className="px-2 py-4 text-center italic text-neutral-600">
+                                      <td
+                                        colSpan={previewMemberCols.length}
+                                        className="px-2 py-4 text-center italic text-neutral-600"
+                                      >
                                         No members registered.
                                       </td>
                                     </tr>
@@ -1926,21 +2269,40 @@ export function AdminPrintLists({ mode, initialProgramId }: AdminPrintListsProps
                                       const rowBorderB = isLast ? '' : `border-b border-dashed ${dashedBorder}`;
                                       return (
                                         <tr key={cand.id} className="print-break-inside-avoid bg-white">
-                                          <td
-                                            className={`py-1.5 px-1.5 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                          >
-                                            {String(idx + 1).padStart(2, '0')}
-                                          </td>
-                                          <td
-                                            className={`py-1.5 px-1.5 text-center align-middle whitespace-nowrap uppercase border-r border-dashed ${dashedBorder} ${rowBorderB}`}
-                                          >
-                                            {cand.chestNumber}
-                                          </td>
-                                          <td
-                                            className={`py-1.5 px-2 text-left align-middle uppercase ${rowBorderB}`}
-                                          >
-                                            {cand.name}
-                                          </td>
+                                          {previewMemberCols.map((col, cIdx) => {
+                                            const rightBorder =
+                                              cIdx < previewMemberCols.length - 1
+                                                ? `border-r border-dashed ${dashedBorder}`
+                                                : '';
+                                            if (col.key === 'no') {
+                                              return (
+                                                <td
+                                                  key={col.key}
+                                                  className={`py-1.5 px-1.5 text-center align-middle whitespace-nowrap ${rightBorder} ${rowBorderB}`}
+                                                >
+                                                  {String(idx + 1).padStart(2, '0')}
+                                                </td>
+                                              );
+                                            }
+                                            if (col.key === 'chest') {
+                                              return (
+                                                <td
+                                                  key={col.key}
+                                                  className={`py-1.5 px-1.5 text-center align-middle whitespace-nowrap uppercase ${rightBorder} ${rowBorderB}`}
+                                                >
+                                                  {cand.chestNumber}
+                                                </td>
+                                              );
+                                            }
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-1.5 px-2 text-left align-middle uppercase ${rightBorder} ${rowBorderB}`}
+                                              >
+                                                {cand.name}
+                                              </td>
+                                            );
+                                          })}
                                         </tr>
                                       );
                                     })

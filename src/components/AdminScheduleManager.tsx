@@ -20,7 +20,23 @@ import {
 import { useFestival } from '../context/FestivalContext';
 import { useToast } from '../context/ToastContext';
 import { drawAnekMalayalamMasthead } from '../lib/pdfMastheadFont';
+import {
+  PdfColumnSelector,
+  computePdfColumns,
+  toggleHiddenPdfColumn,
+  type PdfColumnDef,
+} from './PdfColumnSelector';
 import type { ScheduleEntry, ScheduleItemType } from '../types/festival';
+
+type ScheduleColKey = 'from' | 'to' | 'code' | 'name' | 'category';
+
+const SCHEDULE_COLUMNS: readonly PdfColumnDef<ScheduleColKey>[] = [
+  { key: 'from', label: 'From', weight: 30 },
+  { key: 'to', label: 'To', weight: 30 },
+  { key: 'code', label: 'Code', weight: 22 },
+  { key: 'name', label: 'Name', weight: 64 },
+  { key: 'category', label: 'Category', weight: 38 },
+];
 
 const INPUT_CLS =
   'rounded-lg border border-slate-300 bg-slate-50 px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-cyan-600 focus:bg-white focus:outline-none';
@@ -251,7 +267,21 @@ export function AdminScheduleManager() {
   const [printSubtitleLabel, setPrintSubtitleLabel] = useState('PROGRAMME SCHEDULE');
   const [printDayFilter, setPrintDayFilter] = useState<string>('ALL');
   const [pdfTheme, setPdfTheme] = useState<'crimson' | 'bw'>('crimson');
+  const [hiddenScheduleCols, setHiddenScheduleCols] = useState<ScheduleColKey[]>([]);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+
+  const handleToggleScheduleCol = (key: ScheduleColKey) => {
+    setHiddenScheduleCols((prev) => {
+      const { next, blocked } = toggleHiddenPdfColumn(prev, key, SCHEDULE_COLUMNS.length);
+      if (blocked) notify('At least one column must remain visible.', 'warning');
+      return next;
+    });
+  };
+
+  const previewScheduleCols = useMemo(
+    () => computePdfColumns(SCHEDULE_COLUMNS, hiddenScheduleCols, 0, 100),
+    [hiddenScheduleCols]
+  );
 
   const categoryOptions = useMemo(() => {
     const list = [...settings.categories];
@@ -599,18 +629,11 @@ export function AdminScheduleManager() {
       const colorHex = isCrimson ? '#B00000' : '#000000';
       const textRGB: [number, number, number] = [18, 18, 18];
 
-      // Column x-positions and widths (sum = 184 mm)
-      const colFromW = 30;
-      const colToW = 30;
-      const colCodeW = 22;
-      const colNameW = 64;
-      const colCatW = contentW - (colFromW + colToW + colCodeW + colNameW); // 38 mm
-
-      const xFrom = marginX;
-      const xTo = xFrom + colFromW;
-      const xCode = xTo + colToW;
-      const xName = xCode + colCodeW;
-      const xCat = xName + colNameW;
+      const cols = computePdfColumns(SCHEDULE_COLUMNS, hiddenScheduleCols, marginX, contentW);
+      const colByKey = new Map(cols.map((c) => [c.key, c]));
+      const timeCols = cols.filter((c) => c.key === 'from' || c.key === 'to');
+      const bannerCols = cols.filter((c) => c.key !== 'from' && c.key !== 'to');
+      const hasFromCol = colByKey.has('from');
       const xRight = marginX + contentW;
 
       const h1Title = printFestName.trim() || settings.festName;
@@ -657,11 +680,9 @@ export function AdminScheduleManager() {
         doc.setFont('times', 'bold');
         doc.setFontSize(9.5);
         doc.setTextColor(255, 255, 255);
-        doc.text('From', xFrom + colFromW / 2, startY + 5.4, { align: 'center' });
-        doc.text('To', xTo + colToW / 2, startY + 5.4, { align: 'center' });
-        doc.text('Code', xCode + colCodeW / 2, startY + 5.4, { align: 'center' });
-        doc.text('Name', xName + colNameW / 2, startY + 5.4, { align: 'center' });
-        doc.text('Category', xCat + colCatW / 2, startY + 5.4, { align: 'center' });
+        cols.forEach((col) => {
+          doc.text(col.label, col.x + col.width / 2, startY + 5.4, { align: 'center' });
+        });
         return startY + headerH;
       };
 
@@ -700,9 +721,13 @@ export function AdminScheduleManager() {
           if (block.kind === 'highlight') {
             const entry = block.items[0].entry;
             const titleUpper = entry.programName.toUpperCase();
+            const bannerW = bannerCols.reduce((sum, c) => sum + c.width, 0);
             doc.setFont('times', 'bold');
             doc.setFontSize(9.2);
-            const titleLines = doc.splitTextToSize(titleUpper, colCodeW + colNameW + colCatW - 6) as string[];
+            const titleLines =
+              bannerCols.length > 0
+                ? (doc.splitTextToSize(titleUpper, Math.max(12, bannerW - 6)) as string[])
+                : [titleUpper];
             const rowH = Math.max(7.2, titleLines.length * 4.2 + 3.2);
 
             if (y + rowH > bottomLimitY) {
@@ -717,15 +742,19 @@ export function AdminScheduleManager() {
             doc.setFillColor(...tintRGB);
             doc.rect(marginX, y, contentW, rowH, 'F');
 
-            // Solid Top & Bottom Band Dividers (matching screenshot!)
+            // Solid Top & Bottom Band Dividers
             setSolid(0.55);
             doc.line(marginX, y, xRight, y);
             doc.line(marginX, y + rowH, xRight, y + rowH);
 
-            // Dashed vertical dividers between From | To | Banner
+            // Dashed vertical dividers between time columns and banner span
             setDashed();
-            doc.line(xTo, y, xTo, y + rowH);
-            doc.line(xCode, y, xCode, y + rowH);
+            timeCols.forEach((tc, tIdx) => {
+              if (tIdx > 0) doc.line(tc.x, y, tc.x, y + rowH);
+            });
+            if (timeCols.length > 0 && bannerCols.length > 0) {
+              doc.line(bannerCols[0].x, y, bannerCols[0].x, y + rowH);
+            }
             doc.setLineDashPattern([], 0);
 
             // Texts
@@ -733,34 +762,49 @@ export function AdminScheduleManager() {
             doc.setFontSize(9);
             doc.setTextColor(...textRGB);
             const midY = y + rowH / 2 + 1.1;
-            doc.text(formatTime12h(entry.startTime), xFrom + colFromW / 2, midY, { align: 'center' });
-            doc.text(entry.endTime ? formatTime12h(entry.endTime) : '—', xTo + colToW / 2, midY, { align: 'center' });
 
-            doc.setFont('times', 'normal');
-            doc.setFontSize(9.5);
-            const bandCenterX = xCode + (colCodeW + colNameW + colCatW) / 2;
-            const startTextY = y + (rowH - titleLines.length * 4.2) / 2 + 3.1;
-            titleLines.forEach((ln, i) => {
-              doc.text(ln, bandCenterX, startTextY + i * 4.2, { align: 'center' });
+            timeCols.forEach((tc) => {
+              const txt =
+                tc.key === 'from'
+                  ? formatTime12h(entry.startTime)
+                  : entry.endTime
+                    ? formatTime12h(entry.endTime)
+                    : '—';
+              doc.text(txt, tc.x + tc.width / 2, midY, { align: 'center' });
             });
+
+            if (bannerCols.length > 0) {
+              doc.setFont('times', 'normal');
+              doc.setFontSize(9.5);
+              const bandCenterX = bannerCols[0].x + bannerW / 2;
+              const startTextY = y + (rowH - titleLines.length * 4.2) / 2 + 3.1;
+              titleLines.forEach((ln, i) => {
+                doc.text(ln, bandCenterX, startTextY + i * 4.2, { align: 'center' });
+              });
+            }
 
             y += rowH;
           } else {
             // Competition group sharing the same `From` startTime
-            // Compute per-row heights first so we can handle multi-row merging & clean page splits
+            const nameCol = colByKey.get('name');
+            const catCol = colByKey.get('category');
+
             const measuredRows = block.items.map(({ entry, displayCode }) => {
               doc.setFont('times', 'normal');
               doc.setFontSize(8.8);
-              const nameLines = doc.splitTextToSize(entry.programName.toUpperCase(), colNameW - 5) as string[];
-              const catLines = doc.splitTextToSize((entry.category || 'GENERAL').toUpperCase(), colCatW - 5) as string[];
-              const rowH = Math.max(7.2, Math.max(nameLines.length, catLines.length) * 4.0 + 3.2);
+              const nameLines = nameCol
+                ? (doc.splitTextToSize(entry.programName.toUpperCase(), Math.max(10, nameCol.width - 5)) as string[])
+                : [];
+              const catLines = catCol
+                ? (doc.splitTextToSize((entry.category || 'GENERAL').toUpperCase(), Math.max(10, catCol.width - 5)) as string[])
+                : [];
+              const maxLines = Math.max(nameLines.length, catLines.length, 1);
+              const rowH = Math.max(7.2, maxLines * 4.0 + 3.2);
               return { entry, displayCode, nameLines, catLines, rowH };
             });
 
-            // Split into page chunks if needed
             let cursor = 0;
             while (cursor < measuredRows.length) {
-              // Ensure at least the next row fits
               if (y + measuredRows[cursor].rowH > bottomLimitY) {
                 closeTableFrame(y);
                 doc.addPage();
@@ -769,7 +813,6 @@ export function AdminScheduleManager() {
                 y = drawTableHeader(y);
               }
 
-              // Gather all rows in this chunk that fit on the current page
               const chunk: typeof measuredRows = [];
               let chunkH = 0;
               while (cursor < measuredRows.length && y + chunkH + measuredRows[cursor].rowH <= bottomLimitY) {
@@ -779,62 +822,66 @@ export function AdminScheduleManager() {
               }
 
               const chunkStartY = y;
+              const internalLineStartX =
+                hasFromCol && cols.length > 1 ? cols[1].x : marginX;
 
-              // Draw individual rows (To, Code, Name, Category)
               chunk.forEach((row, rIdx) => {
                 const ry = y;
                 const rh = row.rowH;
 
-                // Internal dashed horizontal line between rows inside same From group (starting at xTo)
-                if (rIdx > 0) {
+                if (rIdx > 0 && !(hasFromCol && cols.length === 1)) {
                   setDashed();
-                  doc.line(xTo, ry, xRight, ry);
+                  doc.line(internalLineStartX, ry, xRight, ry);
                 }
 
                 // Dashed vertical column separators
                 setDashed();
-                doc.line(xTo, ry, xTo, ry + rh);
-                doc.line(xCode, ry, xCode, ry + rh);
-                doc.line(xName, ry, xName, ry + rh);
-                doc.line(xCat, ry, xCat, ry + rh);
+                cols.forEach((col, cIdx) => {
+                  if (cIdx > 0) doc.line(col.x, ry, col.x, ry + rh);
+                });
                 doc.setLineDashPattern([], 0);
 
-                // Cell Texts
                 doc.setFont('times', 'normal');
                 doc.setFontSize(8.8);
                 doc.setTextColor(...textRGB);
                 const vMid = ry + rh / 2 + 1.1;
 
-                // To
-                doc.text(row.entry.endTime ? formatTime12h(row.entry.endTime) : '—', xTo + colToW / 2, vMid, {
-                  align: 'center',
-                });
-
-                // Code
-                doc.text(row.displayCode, xCode + colCodeW / 2, vMid, { align: 'center' });
-
-                // Name (left aligned, vertically centered)
-                const nameStartY = ry + (rh - row.nameLines.length * 4.0) / 2 + 3.0;
-                row.nameLines.forEach((ln, i) => {
-                  doc.text(ln, xName + 2.5, nameStartY + i * 4.0);
-                });
-
-                // Category (left aligned, vertically centered)
-                const catStartY = ry + (rh - row.catLines.length * 4.0) / 2 + 3.0;
-                row.catLines.forEach((ln, i) => {
-                  doc.text(ln, xCat + 2.5, catStartY + i * 4.0);
+                cols.forEach((col) => {
+                  if (col.key === 'to') {
+                    doc.text(row.entry.endTime ? formatTime12h(row.entry.endTime) : '—', col.x + col.width / 2, vMid, {
+                      align: 'center',
+                    });
+                  } else if (col.key === 'code') {
+                    doc.text(row.displayCode, col.x + col.width / 2, vMid, { align: 'center' });
+                  } else if (col.key === 'name') {
+                    const nameStartY = ry + (rh - row.nameLines.length * 4.0) / 2 + 3.0;
+                    row.nameLines.forEach((ln, i) => {
+                      doc.text(ln, col.x + 2.5, nameStartY + i * 4.0);
+                    });
+                  } else if (col.key === 'category') {
+                    const catStartY = ry + (rh - row.catLines.length * 4.0) / 2 + 3.0;
+                    row.catLines.forEach((ln, i) => {
+                      doc.text(ln, col.x + 2.5, catStartY + i * 4.0);
+                    });
+                  }
                 });
 
                 y += rh;
               });
 
               // Vertically centered merged "From" time for this chunk
-              doc.setFont('times', 'normal');
-              doc.setFontSize(8.8);
-              doc.setTextColor(...textRGB);
-              doc.text(formatTime12h(block.startTime), xFrom + colFromW / 2, chunkStartY + chunkH / 2 + 1.1, {
-                align: 'center',
-              });
+              const fromCol = colByKey.get('from');
+              if (fromCol) {
+                doc.setFont('times', 'normal');
+                doc.setFontSize(8.8);
+                doc.setTextColor(...textRGB);
+                doc.text(
+                  formatTime12h(block.startTime),
+                  fromCol.x + fromCol.width / 2,
+                  chunkStartY + chunkH / 2 + 1.1,
+                  { align: 'center' }
+                );
+              }
 
               // Dashed full-width separator below the completed From group
               setDashed();
@@ -1441,6 +1488,14 @@ export function AdminScheduleManager() {
                 Consecutive events starting at the same time merge cleanly in the &ldquo;From&rdquo; column.
               </p>
             </div>
+
+            <PdfColumnSelector
+              label="Schedule PDF Columns (click × to delete)"
+              columns={SCHEDULE_COLUMNS}
+              hiddenKeys={hiddenScheduleCols}
+              onToggle={handleToggleScheduleCol}
+              onReset={() => setHiddenScheduleCols([])}
+            />
           </div>
 
           {/* LIVE A4 PORTRAIT PREVIEW & PRINT SHEET */}
@@ -1513,93 +1568,145 @@ export function AdminScheduleManager() {
                           >
                             <thead>
                               <tr className={`${headerBg} text-white font-bold`}>
-                                <th className="py-2.5 px-2.5 text-center w-[16%]">From</th>
-                                <th className="py-2.5 px-2.5 text-center w-[16%]">To</th>
-                                <th className="py-2.5 px-2 text-center w-[12%]">Code</th>
-                                <th className="py-2.5 px-3 text-center w-[35%]">Name</th>
-                                <th className="py-2.5 px-3 text-center w-[21%]">Category</th>
+                                {previewScheduleCols.map((col) => (
+                                  <th
+                                    key={col.key}
+                                    style={{ width: `${col.percent}%` }}
+                                    className={`py-2.5 ${col.key === 'name' || col.key === 'category' ? 'px-3' : col.key === 'code' ? 'px-2' : 'px-2.5'} text-center`}
+                                  >
+                                    {col.label}
+                                  </th>
+                                ))}
                               </tr>
                             </thead>
                             <tbody>
-                              {blocks.map((block, bIdx) => {
-                                if (block.kind === 'highlight') {
-                                  const entry = block.items[0].entry;
-                                  return (
-                                    <tr
-                                      key={`band-${entry.id}`}
-                                      className={`print-break-inside-avoid ${bandBg} border-y-2 ${accentBorder}`}
-                                    >
-                                      <td
-                                        className={`py-2 px-2.5 text-center whitespace-nowrap border-r border-dashed ${dashedBorder}`}
-                                      >
-                                        {formatTime12h(entry.startTime)}
-                                      </td>
-                                      <td
-                                        className={`py-2 px-2.5 text-center whitespace-nowrap border-r border-dashed ${dashedBorder}`}
-                                      >
-                                        {entry.endTime ? formatTime12h(entry.endTime) : '—'}
-                                      </td>
-                                      <td
-                                        colSpan={3}
-                                        className="py-2 px-3 text-center font-medium uppercase tracking-wide text-neutral-950"
-                                      >
-                                        {entry.programName}
-                                      </td>
-                                    </tr>
-                                  );
-                                }
+                              {(() => {
+                                const timeCols = previewScheduleCols.filter(
+                                  (c) => c.key === 'from' || c.key === 'to'
+                                );
+                                const bannerCols = previewScheduleCols.filter(
+                                  (c) => c.key !== 'from' && c.key !== 'to'
+                                );
 
-                                return block.items.map(({ entry, displayCode }, rIdx) => {
-                                  const isLastInBlock = rIdx === block.items.length - 1;
-                                  const nextIsBand =
-                                    isLastInBlock && blocks[bIdx + 1]?.kind === 'highlight';
-                                  return (
-                                    <tr
-                                      key={entry.id}
-                                      className="print-break-inside-avoid bg-white"
-                                    >
-                                      {rIdx === 0 && (
-                                        <td
-                                          rowSpan={block.items.length}
-                                          className={`py-2 px-2.5 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${
-                                            nextIsBand ? '' : `border-b border-dashed ${dashedBorder}`
-                                          }`}
-                                        >
-                                          {formatTime12h(block.startTime)}
-                                        </td>
-                                      )}
-                                      <td
-                                        className={`py-2 px-2.5 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${
-                                          nextIsBand ? '' : `border-b border-dashed ${dashedBorder}`
-                                        }`}
+                                return blocks.map((block, bIdx) => {
+                                  if (block.kind === 'highlight') {
+                                    const entry = block.items[0].entry;
+                                    return (
+                                      <tr
+                                        key={`band-${entry.id}`}
+                                        className={`print-break-inside-avoid ${bandBg} border-y-2 ${accentBorder}`}
                                       >
-                                        {entry.endTime ? formatTime12h(entry.endTime) : '—'}
-                                      </td>
-                                      <td
-                                        className={`py-2 px-2 text-center align-middle whitespace-nowrap border-r border-dashed ${dashedBorder} ${
-                                          nextIsBand ? '' : `border-b border-dashed ${dashedBorder}`
-                                        }`}
+                                        {timeCols.map((tc, tIdx) => {
+                                          const showRight =
+                                            tIdx < timeCols.length - 1 || bannerCols.length > 0;
+                                          return (
+                                            <td
+                                              key={tc.key}
+                                              className={`py-2 px-2.5 text-center whitespace-nowrap ${
+                                                showRight ? `border-r border-dashed ${dashedBorder}` : ''
+                                              }`}
+                                            >
+                                              {tc.key === 'from'
+                                                ? formatTime12h(entry.startTime)
+                                                : entry.endTime
+                                                  ? formatTime12h(entry.endTime)
+                                                  : '—'}
+                                            </td>
+                                          );
+                                        })}
+                                        {bannerCols.length > 0 && (
+                                          <td
+                                            colSpan={bannerCols.length}
+                                            className="py-2 px-3 text-center font-medium uppercase tracking-wide text-neutral-950"
+                                          >
+                                            {entry.programName}
+                                          </td>
+                                        )}
+                                      </tr>
+                                    );
+                                  }
+
+                                  return block.items.map(({ entry, displayCode }, rIdx) => {
+                                    const isLastInBlock = rIdx === block.items.length - 1;
+                                    const nextIsBand =
+                                      isLastInBlock && blocks[bIdx + 1]?.kind === 'highlight';
+                                    return (
+                                      <tr
+                                        key={entry.id}
+                                        className="print-break-inside-avoid bg-white"
                                       >
-                                        {displayCode}
-                                      </td>
-                                      <td
-                                        className={`py-2 px-3 text-left align-middle uppercase border-r border-dashed ${dashedBorder} ${
-                                          nextIsBand ? '' : `border-b border-dashed ${dashedBorder}`
-                                        }`}
-                                      >
-                                        {entry.programName}
-                                      </td>
-                                      <td
-                                        className={`py-2 px-3 text-left align-middle uppercase ${
-                                          nextIsBand ? '' : `border-b border-dashed ${dashedBorder}`
-                                        }`}
-                                      >
-                                        {entry.category}
-                                      </td>
-                                    </tr>
-                                  );
+                                        {previewScheduleCols.map((col, cIdx) => {
+                                          if (col.key === 'from') {
+                                            if (rIdx !== 0) return null;
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                rowSpan={block.items.length}
+                                                className={`py-2 px-2.5 text-center align-middle whitespace-nowrap ${
+                                                  cIdx < previewScheduleCols.length - 1
+                                                    ? `border-r border-dashed ${dashedBorder}`
+                                                    : ''
+                                                } ${
+                                                  nextIsBand ? '' : `border-b border-dashed ${dashedBorder}`
+                                                }`}
+                                              >
+                                                {formatTime12h(block.startTime)}
+                                              </td>
+                                            );
+                                          }
+
+                                          const rightBorder =
+                                            cIdx < previewScheduleCols.length - 1
+                                              ? `border-r border-dashed ${dashedBorder}`
+                                              : '';
+                                          const bottomBorder = nextIsBand
+                                            ? ''
+                                            : `border-b border-dashed ${dashedBorder}`;
+
+                                          if (col.key === 'to') {
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-2 px-2.5 text-center align-middle whitespace-nowrap ${rightBorder} ${bottomBorder}`}
+                                              >
+                                                {entry.endTime ? formatTime12h(entry.endTime) : '—'}
+                                              </td>
+                                            );
+                                          }
+                                          if (col.key === 'code') {
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-2 px-2 text-center align-middle whitespace-nowrap ${rightBorder} ${bottomBorder}`}
+                                              >
+                                                {displayCode}
+                                              </td>
+                                            );
+                                          }
+                                          if (col.key === 'name') {
+                                            return (
+                                              <td
+                                                key={col.key}
+                                                className={`py-2 px-3 text-left align-middle uppercase ${rightBorder} ${bottomBorder}`}
+                                              >
+                                                {entry.programName}
+                                              </td>
+                                            );
+                                          }
+                                          return (
+                                            <td
+                                              key={col.key}
+                                              className={`py-2 px-3 text-left align-middle uppercase ${rightBorder} ${bottomBorder}`}
+                                            >
+                                              {entry.category}
+                                            </td>
+                                          );
+                                        })}
+                                      </tr>
+                                    );
+                                  });
                                 });
-                              })}
+                              })()}
                             </tbody>
                           </table>
                         </div>
