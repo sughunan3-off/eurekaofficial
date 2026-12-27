@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
-import {
-  ArrowLeft,
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowLeft,
   Award,
   BookOpen,
   Calendar,
@@ -27,6 +26,7 @@ import {
   computeIndividualStandings,
   computeTeamStandings,
 } from '../lib/scoring';
+import { MOTION_EASE, SPRING_SNAPPY, TabPanelTransition } from './MotionPrimitives';
 import type {
   ItemType,
   ProgramCategory,
@@ -222,9 +222,12 @@ function StandingsTable({ rows }: { rows: StandingsTableRow[] }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map((row) => (
-              <tr
+            {rows.map((row, idx) => (
+              <motion.tr
                 key={row.id}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22, delay: Math.min(idx * 0.025, 0.25), ease: MOTION_EASE }}
                 onClick={row.onClick}
                 className={`transition-colors ${
                   row.onClick ? 'cursor-pointer hover:bg-red-50/40' : 'hover:bg-slate-50/60'
@@ -245,7 +248,7 @@ function StandingsTable({ rows }: { rows: StandingsTableRow[] }) {
                 <td className="py-3.5 pl-3 pr-5 text-right font-mono-num text-slate-700">
                   {row.firsts}
                 </td>
-              </tr>
+              </motion.tr>
             ))}
           </tbody>
         </table>
@@ -761,27 +764,35 @@ export function ResultsPortal() {
                 const Icon = item.icon;
                 const isActive = activeSection === item.id;
                 return (
-                  <button
+                  <motion.button
                     key={item.id}
                     type="button"
+                    whileTap={{ scale: 0.98 }}
                     onClick={() => {
                       setSelectedCandidateId(null);
                       setSelectedProgramResultId(null);
                       setActiveSection(item.id);
                     }}
-                    className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer ${
+                    className={`relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-[#E8F8EE] text-[#15803D] font-semibold'
+                        ? 'text-[#15803D] font-semibold'
                         : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900'
                     }`}
                   >
+                    {isActive && (
+                      <motion.span
+                        layoutId="results-sidebar-pill"
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-xl bg-[#E8F8EE]"
+                      />
+                    )}
                     <Icon
-                      className={`h-[18px] w-[18px] shrink-0 ${
+                      className={`relative z-10 h-[18px] w-[18px] shrink-0 ${
                         isActive ? 'text-[#15803D]' : 'text-slate-500'
                       }`}
                     />
-                    <span className="truncate">{item.title}</span>
-                  </button>
+                    <span className="relative z-10 truncate">{item.title}</span>
+                  </motion.button>
                 );
               })}
             </nav>
@@ -790,11 +801,12 @@ export function ResultsPortal() {
 
         {/* RIGHT MAIN CONTENT AREA */}
         <main className="flex-1 min-w-0 w-full">
+          <AnimatePresence mode="wait" initial={false}>
           {/* ========================================================= */}
           {/* VIEW 1: LEADERBOARD (Overall Leaderboard + Podium + Table) */}
           {/* ========================================================= */}
           {activeSection === 'leaderboard' && (
-            <div className="space-y-8">
+            <TabPanelTransition key="results-sec-leaderboard" className="space-y-8">
               {/* Top Row: Heading + Rounded Segmented Teams | Individuals Toggle */}
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-2">
@@ -836,18 +848,26 @@ export function ResultsPortal() {
                   ).map((tab) => {
                     const active = leaderboardTab === tab.id;
                     return (
-                      <button
+                      <motion.button
                         key={tab.id}
                         type="button"
+                        whileTap={{ scale: 0.96 }}
                         onClick={() => setLeaderboardTab(tab.id)}
-                        className={`rounded-full px-4 py-1.5 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer ${
+                        className={`relative rounded-full px-4 py-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap cursor-pointer ${
                           active
-                            ? 'bg-white text-[#15803D] font-semibold shadow-xs'
+                            ? 'text-[#15803D] font-semibold'
                             : 'text-slate-600 font-medium hover:text-slate-900'
                         }`}
                       >
-                        {tab.label}
-                      </button>
+                        {active && (
+                          <motion.span
+                            layoutId="results-lb-toggle"
+                            transition={SPRING_SNAPPY}
+                            className="absolute inset-0 rounded-full bg-white shadow-xs"
+                          />
+                        )}
+                        <span className="relative z-10">{tab.label}</span>
+                      </motion.button>
                     );
                   })}
                 </div>
@@ -926,14 +946,14 @@ export function ResultsPortal() {
                   )}
                 </div>
               )}
-            </div>
+            </TabPanelTransition>
           )}
 
           {/* ========================================================= */}
           {/* VIEW 2: SECTION LEADERBOARD (Section-wise teams & toppers)*/}
           {/* ========================================================= */}
           {activeSection === 'section-leaderboard' && (
-            <div className="space-y-8">
+            <TabPanelTransition key="results-sec-section" className="space-y-8">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-2">
                 <div className="flex flex-wrap items-center gap-6">
                   {sectionOptions.map((sec) => {
@@ -1054,7 +1074,7 @@ export function ResultsPortal() {
                   )}
                 </div>
               )}
-            </div>
+            </TabPanelTransition>
           )}
 
           {/* ========================================================= */}
@@ -1216,7 +1236,7 @@ export function ResultsPortal() {
               </article>
             </motion.div>
           ) : activeSection === 'programmes' ? (
-            <div className="space-y-6">
+            <TabPanelTransition key="results-sec-programmes" className="space-y-6">
               {/* Top Search & Filter Toolbar Card (Matches Reference Screenshot) */}
               <div className="no-print rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-2xs space-y-4">
                 <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
@@ -1479,7 +1499,7 @@ export function ResultsPortal() {
                   </p>
                 </div>
               )}
-            </div>
+            </TabPanelTransition>
           ) : null}
 
           {/* ========================================================= */}
@@ -1784,7 +1804,7 @@ export function ResultsPortal() {
               </div>
             </motion.div>
           ) : activeSection === 'profiles' ? (
-            <div className="space-y-7">
+            <TabPanelTransition key="results-sec-profiles" className="space-y-7">
               {/* Top Header with Segmented Mode Toggle */}
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -2092,8 +2112,9 @@ export function ResultsPortal() {
                   </div>
                 </>
               )}
-            </div>
+            </TabPanelTransition>
           ) : null}
+          </AnimatePresence>
         </main>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
   Award,
@@ -13,6 +13,7 @@ import {
   computeIndividualStandings,
   computeTeamStandings,
 } from '../lib/scoring';
+import { AnimatedNumber, MOTION_EASE, SPRING_SNAPPY, VIEWPORT_ONCE } from './MotionPrimitives';
 import type { PageView } from '../types/festival';
 
 type ChampionDivisionTab = 'All' | 'Senior' | 'Junior';
@@ -275,12 +276,16 @@ export function PublicPortal({ mode, onNavigate, onOpenLogin }: PublicPortalProp
                           <span className="font-mono-num text-xs text-slate-500">{row.team.code}</span>
                         </div>
                         <div className="mt-1.5 h-1.5 w-full max-w-[220px] rounded-full bg-slate-200 overflow-hidden">
-                          <div
-                            className="h-full rounded-full transition-all duration-500"
+                          <motion.div
+                            initial={{ scaleX: 0 }}
+                            whileInView={{ scaleX: Math.max(0, Math.min(1, row.progressPercent / 100)) }}
+                            viewport={VIEWPORT_ONCE}
+                            transition={{ duration: 0.65, ease: MOTION_EASE }}
                             style={{
-                              width: `${row.progressPercent}%`,
+                              transformOrigin: '0% 50%',
                               backgroundColor: row.team.accentColor,
                             }}
+                            className="h-full w-full rounded-full"
                           />
                         </div>
                       </div>
@@ -306,7 +311,7 @@ export function PublicPortal({ mode, onNavigate, onOpenLogin }: PublicPortalProp
                   </td>
                   <td className="py-4 px-5 text-right">
                     <span className="font-mono-num text-xl font-bold text-slate-900">
-                      {row.totalPoints}
+                      <AnimatedNumber value={row.totalPoints} />
                     </span>
                     <span className="ml-1 text-xs text-slate-500">pts</span>
                   </td>
@@ -354,20 +359,31 @@ export function PublicPortal({ mode, onNavigate, onOpenLogin }: PublicPortalProp
                   { id: 'Senior', label: 'Senior' },
                   { id: 'Junior', label: 'Junior' },
                 ] as { id: ChampionDivisionTab; label: string }[]
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setDivisionTab(tab.id)}
-                  className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    divisionTab === tab.id
-                      ? 'bg-cyan-700 text-white font-semibold'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              ).map((tab) => {
+                const active = divisionTab === tab.id;
+                return (
+                  <motion.button
+                    key={tab.id}
+                    type="button"
+                    whileTap={{ scale: 0.96 }}
+                    onClick={() => setDivisionTab(tab.id)}
+                    className={`relative rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'text-white font-semibold'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="public-division-pill"
+                        transition={SPRING_SNAPPY}
+                        className="absolute inset-0 rounded-md bg-cyan-700"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
+                  </motion.button>
+                );
+              })}
             </div>
 
             <div className="relative w-full sm:w-64">
@@ -384,45 +400,58 @@ export function PublicPortal({ mode, onNavigate, onOpenLogin }: PublicPortalProp
         </div>
 
         {/* Top 3 Spotlight Strip */}
-        {individualStandings.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5">
-            {individualStandings.slice(0, 3).map((leader) => (
-              <div
-                key={leader.candidate.id}
-                className="rounded-xl border border-slate-200 bg-white/95 p-5 shadow-xs backdrop-blur-md flex flex-col justify-between"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-xs text-slate-500">
-                      Rank #{leader.rank} · {leader.candidate.section}
-                    </p>
-                    <h3 className="mt-1 font-display text-lg font-bold text-slate-900">
-                      {leader.candidate.name}
-                    </h3>
-                    <p className="mt-0.5 text-xs text-slate-500">
-                      <span className="font-mono-num font-semibold text-cyan-700">{leader.candidate.chestNumber}</span>
-                      <span className="mx-1.5">·</span>
-                      <span>{leader.teamName}</span>
-                    </p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-mono-num text-2xl font-bold text-amber-700">
-                      {leader.totalIndividualPoints}
+        <AnimatePresence mode="wait">
+          {individualStandings.length > 0 && (
+            <motion.div
+              key={`${divisionTab}-${championSearch.trim()}`}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2, ease: MOTION_EASE }}
+              className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-5"
+            >
+              {individualStandings.slice(0, 3).map((leader, idx) => (
+                <motion.div
+                  key={leader.candidate.id}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.28, delay: idx * 0.05, ease: MOTION_EASE }}
+                  whileHover={{ y: -3, transition: { duration: 0.16, ease: MOTION_EASE } }}
+                  className="rounded-xl border border-slate-200 bg-white/95 p-5 shadow-xs backdrop-blur-md flex flex-col justify-between transition-shadow hover:shadow-md hover:shadow-slate-900/5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-slate-500">
+                        Rank #{leader.rank} · {leader.candidate.section}
+                      </p>
+                      <h3 className="mt-1 font-display text-lg font-bold text-slate-900">
+                        {leader.candidate.name}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        <span className="font-mono-num font-semibold text-cyan-700">{leader.candidate.chestNumber}</span>
+                        <span className="mx-1.5">·</span>
+                        <span>{leader.teamName}</span>
+                      </p>
                     </div>
-                    <div className="text-xs text-slate-500">ind. pts</div>
+                    <div className="text-right shrink-0">
+                      <div className="font-mono-num text-2xl font-bold text-amber-700">
+                        <AnimatedNumber value={leader.totalIndividualPoints} />
+                      </div>
+                      <div className="text-xs text-slate-500">ind. pts</div>
+                    </div>
                   </div>
-                </div>
-                <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3 text-xs text-slate-600 font-mono-num">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Award className="h-3.5 w-3.5 text-amber-600" />
-                    {leader.firstPlaces} Firsts · {leader.gradeACount} Grade A
-                  </span>
-                  <span className="text-slate-500">{leader.eventCount} events</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-3 text-xs text-slate-600 font-mono-num">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Award className="h-3.5 w-3.5 text-amber-600" />
+                      {leader.firstPlaces} Firsts · {leader.gradeACount} Grade A
+                    </span>
+                    <span className="text-slate-500">{leader.eventCount} events</span>
+                  </div>
+                </motion.div>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* Full Individual Standings Table */}
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white/95 shadow-xs backdrop-blur-md">

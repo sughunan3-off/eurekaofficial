@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useScroll, useSpring, useTransform } from 'motion/react';
+import { motion, useScroll, useTransform } from 'motion/react';
 import {
   ArrowRight,
   Atom,
@@ -15,6 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
+import { AnimatedNumber } from './MotionPrimitives';
 import type { GalleryPhoto, PageView } from '../types/festival';
 
 interface HomePageProps {
@@ -172,13 +173,6 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
   const [countdown, setCountdown] = useState<CountdownParts>(() => getCountdown(settings.eventStartIso));
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
-  const { scrollYProgress } = useScroll();
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 160,
-    damping: 26,
-    restDelta: 0.001,
-  });
-
   const heroRef = useRef<HTMLElement | null>(null);
   const { scrollYProgress: heroScroll } = useScroll({
     target: heroRef,
@@ -245,13 +239,6 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
 
   return (
     <div className="relative z-10 overflow-x-clip">
-      {/* Subtle Top Scroll Progress Indicator */}
-      <motion.div
-        aria-hidden="true"
-        style={{ scaleX: smoothProgress, transformOrigin: '0% 50%' }}
-        className="fixed top-0 left-0 right-0 z-[60] h-[2px] bg-[#15803D] pointer-events-none"
-      />
-
       <div className="mx-auto max-w-[1280px] px-5 sm:px-8 pb-24">
         {/* 1. CLEAN EDITORIAL HERO SECTION */}
         <section ref={heroRef} className="pt-10 pb-12 sm:pt-14 sm:pb-16">
@@ -474,26 +461,33 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                     `${stageVenues.length || 4} active campus stages`
                   : 'Loading...',
               },
-            ].map((stat, idx) => (
-              <div
-                key={idx}
-                className={`px-6 py-6 sm:px-7 ${
-                  idx % 2 === 1 ? 'border-l border-slate-200/80 lg:border-l-0' : ''
-                }`}
-              >
-                <p className="text-xs font-medium text-slate-500">{stat.label}</p>
-                <p
-                  className={`mt-2 font-bold tracking-tight text-slate-950 ${
-                    settingsLoaded
-                      ? 'font-mono-num text-3xl sm:text-4xl'
-                      : 'font-display text-xl sm:text-2xl text-slate-400'
+            ].map((stat, idx) => {
+              const numericVal = typeof stat.value === 'number' ? stat.value : null;
+              return (
+                <div
+                  key={idx}
+                  className={`px-6 py-6 sm:px-7 ${
+                    idx % 2 === 1 ? 'border-l border-slate-200/80 lg:border-l-0' : ''
                   }`}
                 >
-                  {stat.value}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">{stat.detail}</p>
-              </div>
-            ))}
+                  <p className="text-xs font-medium text-slate-500">{stat.label}</p>
+                  <p
+                    className={`mt-2 font-bold tracking-tight text-slate-950 ${
+                      settingsLoaded
+                        ? 'font-mono-num text-3xl sm:text-4xl'
+                        : 'font-display text-xl sm:text-2xl text-slate-400'
+                    }`}
+                  >
+                    {settingsLoaded && numericVal !== null ? (
+                      <AnimatedNumber value={numericVal} />
+                    ) : (
+                      stat.value
+                    )}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{stat.detail}</p>
+                </div>
+              );
+            })}
           </motion.div>
         </section>
 

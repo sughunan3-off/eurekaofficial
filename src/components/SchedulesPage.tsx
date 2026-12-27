@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { CalendarDays, Clock, MapPin, Search, X } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
 import { formatScheduleDateLong, formatTimeRange } from './AdminScheduleManager';
+import { AnimatedNumber, MOTION_EASE, SPRING_SNAPPY } from './MotionPrimitives';
 import type { ScheduleEntry } from '../types/festival';
 
 export function SchedulesPage() {
@@ -101,7 +102,7 @@ export function SchedulesPage() {
                   : 'font-display text-xl sm:text-2xl text-slate-400'
               }`}
             >
-              {settingsLoaded ? schedules.length : 'Loading...'}
+              {settingsLoaded ? <AnimatedNumber value={schedules.length} /> : 'Loading...'}
             </p>
           </div>
         </div>
@@ -109,33 +110,51 @@ export function SchedulesPage() {
         {/* Day Selector Tabs */}
         {uniqueDates.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.96 }}
               onClick={() => setSelectedDate('ALL')}
               className={`relative rounded-full px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedDate === 'ALL'
-                  ? 'bg-[#E8F8EE] text-[#15803D]'
+                  ? 'text-[#15803D]'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
               }`}
             >
-              All Days ({schedules.length})
-            </button>
+              {selectedDate === 'ALL' && (
+                <motion.span
+                  layoutId="schedule-day-pill"
+                  transition={SPRING_SNAPPY}
+                  className="absolute inset-0 rounded-full bg-[#E8F8EE]"
+                />
+              )}
+              <span className="relative z-10">All Days ({schedules.length})</span>
+            </motion.button>
             {uniqueDates.map((d, idx) => {
               const count = schedules.filter((s) => s.date === d).length;
               const active = selectedDate === d;
               return (
-                <button
+                <motion.button
                   key={d}
                   type="button"
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => setSelectedDate(d)}
-                  className={`rounded-full px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`relative rounded-full px-4 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'bg-[#E8F8EE] text-[#15803D]'
+                      ? 'text-[#15803D]'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
                   }`}
                 >
-                  Day {String(idx + 1).padStart(2, '0')} · {d} ({count})
-                </button>
+                  {active && (
+                    <motion.span
+                      layoutId="schedule-day-pill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-full bg-[#E8F8EE]"
+                    />
+                  )}
+                  <span className="relative z-10">
+                    Day {String(idx + 1).padStart(2, '0')} · {d} ({count})
+                  </span>
+                </motion.button>
               );
             })}
           </div>
@@ -223,74 +242,86 @@ export function SchedulesPage() {
           )}
         </div>
       ) : (
-        <div className="space-y-8">
-          {filteredGrouped.map(([dateKey, items], groupIdx) => {
-            const globalDayIndex = Math.max(0, uniqueDates.indexOf(dateKey));
-            return (
-              <motion.section
-                key={dateKey}
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.35, delay: groupIdx * 0.05 }}
-                className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs"
-              >
-                {/* Light Editorial Chapter Header */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/70 px-6 py-4">
-                  <div className="flex items-center gap-3.5">
-                    <span className="inline-flex h-9 min-w-[44px] items-center justify-center rounded-xl bg-[#E8F8EE] px-2.5 font-mono-num text-xs font-bold text-[#15803D]">
-                      D{String(globalDayIndex + 1).padStart(2, '0')}
-                    </span>
-                    <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-950">
-                      {formatScheduleDateLong(dateKey)}
-                    </h2>
-                  </div>
-                  <span className="font-mono-num text-xs font-medium text-slate-500">
-                    {items.length} {items.length === 1 ? 'programme' : 'programmes'}
-                  </span>
-                </div>
-
-                {/* Clean Unboxed Timetable Rows */}
-                <div className="divide-y divide-slate-100">
-                  {items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-4 px-6 py-4.5 transition-colors hover:bg-[#E8F8EE]/30 items-start"
-                    >
-                      {/* Time Column */}
-                      <div className="md:col-span-3 flex items-center gap-2 font-mono-num text-xs sm:text-sm font-semibold text-slate-900 pt-0.5">
-                        <Clock className="h-4 w-4 text-[#15803D] shrink-0" />
-                        <span>{formatTimeRange(item.startTime, item.endTime)}</span>
-                      </div>
-
-                      {/* Programme Details */}
-                      <div className="md:col-span-5 space-y-1">
-                        <h3 className="font-display text-base font-bold text-slate-950 leading-snug">
-                          {item.programName}
-                        </h3>
-                        {item.notes && (
-                          <p className="text-xs text-slate-500 leading-relaxed">{item.notes}</p>
-                        )}
-                      </div>
-
-                      {/* Quiet Unboxed Metadata & Stage */}
-                      <div className="md:col-span-4 flex flex-wrap md:flex-col md:items-end justify-between gap-1.5 text-xs">
-                        <div className="flex items-center gap-2 text-slate-600">
-                          <span className="font-medium text-slate-800">{item.category}</span>
-                          <span aria-hidden="true" className="text-slate-300">·</span>
-                          <span className="font-medium text-[#15803D]">{item.itemType}</span>
-                        </div>
-                        <span className="inline-flex items-center gap-1 text-slate-500">
-                          <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                          <span>{item.stage}</span>
-                        </span>
-                      </div>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${selectedDate}-${selectedCategory}-${selectedStage}-${searchQuery.trim()}`}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: MOTION_EASE }}
+            className="space-y-8"
+          >
+            {filteredGrouped.map(([dateKey, items], groupIdx) => {
+              const globalDayIndex = Math.max(0, uniqueDates.indexOf(dateKey));
+              return (
+                <motion.section
+                  key={dateKey}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3, delay: groupIdx * 0.04, ease: MOTION_EASE }}
+                  className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs"
+                >
+                  {/* Light Editorial Chapter Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 bg-slate-50/70 px-6 py-4">
+                    <div className="flex items-center gap-3.5">
+                      <span className="inline-flex h-9 min-w-[44px] items-center justify-center rounded-xl bg-[#E8F8EE] px-2.5 font-mono-num text-xs font-bold text-[#15803D]">
+                        D{String(globalDayIndex + 1).padStart(2, '0')}
+                      </span>
+                      <h2 className="font-display text-lg sm:text-xl font-bold tracking-tight text-slate-950">
+                        {formatScheduleDateLong(dateKey)}
+                      </h2>
                     </div>
-                  ))}
-                </div>
-              </motion.section>
-            );
-          })}
-        </div>
+                    <span className="font-mono-num text-xs font-medium text-slate-500">
+                      {items.length} {items.length === 1 ? 'programme' : 'programmes'}
+                    </span>
+                  </div>
+
+                  {/* Clean Unboxed Timetable Rows */}
+                  <div className="divide-y divide-slate-100">
+                    {items.map((item, rowIdx) => (
+                      <motion.div
+                        key={item.id}
+                        initial={{ opacity: 0, x: -6 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.22, delay: Math.min(rowIdx * 0.025, 0.2), ease: MOTION_EASE }}
+                        className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-4 px-6 py-4.5 transition-colors hover:bg-[#E8F8EE]/30 items-start"
+                      >
+                        {/* Time Column */}
+                        <div className="md:col-span-3 flex items-center gap-2 font-mono-num text-xs sm:text-sm font-semibold text-slate-900 pt-0.5">
+                          <Clock className="h-4 w-4 text-[#15803D] shrink-0" />
+                          <span>{formatTimeRange(item.startTime, item.endTime)}</span>
+                        </div>
+
+                        {/* Programme Details */}
+                        <div className="md:col-span-5 space-y-1">
+                          <h3 className="font-display text-base font-bold text-slate-950 leading-snug">
+                            {item.programName}
+                          </h3>
+                          {item.notes && (
+                            <p className="text-xs text-slate-500 leading-relaxed">{item.notes}</p>
+                          )}
+                        </div>
+
+                        {/* Quiet Unboxed Metadata & Stage */}
+                        <div className="md:col-span-4 flex flex-wrap md:flex-col md:items-end justify-between gap-1.5 text-xs">
+                          <div className="flex items-center gap-2 text-slate-600">
+                            <span className="font-medium text-slate-800">{item.category}</span>
+                            <span aria-hidden="true" className="text-slate-300">·</span>
+                            <span className="font-medium text-[#15803D]">{item.itemType}</span>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-slate-500">
+                            <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                            <span>{item.stage}</span>
+                          </span>
+                        </div>
+                      </motion.div>
+                    ))}
+                  </div>
+                </motion.section>
+              );
+            })}
+          </motion.div>
+        </AnimatePresence>
       )}
     </main>
   );

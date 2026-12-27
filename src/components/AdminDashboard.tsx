@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Award,
   CalendarDays,
@@ -36,6 +37,7 @@ import { AdminScheduleManager } from './AdminScheduleManager';
 import { AdminPrintLists } from './AdminPrintLists';
 import { AdminContestantsManager } from './AdminContestantsManager';
 import { AdminStandingsPrint } from './AdminStandingsPrint';
+import { AnimatedNumber, MOTION_EASE, SPRING_SNAPPY, TabPanelTransition } from './MotionPrimitives';
 import type {
   CandidateSection,
   GalleryCategory,
@@ -746,29 +748,37 @@ export function AdminDashboard() {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
-                <button
+                <motion.button
                   key={tab.id}
                   type="button"
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => {
                     setActiveTab(tab.id);
                     if (tab.id === 'settings') setSettingsDraft({ ...settings });
                   }}
-                  className={`flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`relative flex items-center justify-between gap-2.5 rounded-lg px-3 py-2.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
-                      ? 'bg-cyan-50 text-cyan-900 border border-cyan-200'
+                      ? 'text-cyan-900 border border-cyan-200'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900 border border-transparent'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5">
+                  {isActive && (
+                    <motion.span
+                      layoutId="admin-sidebar-pill"
+                      transition={SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-lg bg-cyan-50"
+                    />
+                  )}
+                  <span className="relative z-10 flex items-center gap-2.5">
                     <Icon className={`h-4 w-4 ${isActive ? 'text-cyan-700' : 'text-slate-400'}`} />
                     <span>{tab.label}</span>
                   </span>
                   {tab.count !== undefined && (
-                    <span className={`font-mono-num text-xs ${isActive ? 'text-cyan-700 font-semibold' : 'text-slate-400'}`}>
+                    <span className={`relative z-10 font-mono-num text-xs ${isActive ? 'text-cyan-700 font-semibold' : 'text-slate-400'}`}>
                       {tab.count}
                     </span>
                   )}
-                </button>
+                </motion.button>
               );
             })}
           </nav>
@@ -817,6 +827,8 @@ export function AdminDashboard() {
             </div>
           )}
 
+          <AnimatePresence mode="wait" initial={false}>
+            <TabPanelTransition key={activeTab} className="space-y-6">
           {/* TAB 1: OVERVIEW */}
           {activeTab === 'overview' && (
             <div className="space-y-6">
@@ -833,12 +845,21 @@ export function AdminDashboard() {
                   { label: 'Total Candidates', value: candidates.length, sub: `${registrations.length} active entries` },
                   { label: 'Total Programs', value: programs.length, sub: `${settings.categories.length} categories · ${programs.filter((p) => p.registrationOpen).length} open` },
                   { label: 'Published Results', value: results.length, sub: `${pendingPhotosCount} photos awaiting moderation` },
-                ].map((kpi) => (
-                  <div key={kpi.label} className={`${CARD_CLS} p-5`}>
+                ].map((kpi, idx) => (
+                  <motion.div
+                    key={kpi.label}
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.26, delay: idx * 0.04, ease: MOTION_EASE }}
+                    whileHover={{ y: -2, transition: { duration: 0.14 } }}
+                    className={`${CARD_CLS} p-5 transition-shadow hover:shadow-md hover:shadow-slate-900/5`}
+                  >
                     <p className="text-xs text-slate-500">{kpi.label}</p>
-                    <p className="mt-1.5 font-mono-num text-3xl font-bold text-slate-900">{kpi.value}</p>
+                    <p className="mt-1.5 font-mono-num text-3xl font-bold text-slate-900">
+                      <AnimatedNumber value={kpi.value} />
+                    </p>
                     <p className="mt-1 text-xs text-slate-500">{kpi.sub}</p>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
 
@@ -3406,6 +3427,8 @@ export function AdminDashboard() {
               </button>
             </form>
           )}
+            </TabPanelTransition>
+          </AnimatePresence>
         </main>
       </div>
     </div>

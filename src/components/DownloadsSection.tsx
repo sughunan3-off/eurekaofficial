@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Download, FileText, Search } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
 import { useToast } from '../context/ToastContext';
+import { MOTION_EASE, SPRING_SNAPPY, VIEWPORT_ONCE } from './MotionPrimitives';
 import type { DownloadCategory, DownloadItem } from '../types/festival';
 
 const DOWNLOAD_CATS: (DownloadCategory | 'All')[] = ['All', 'Schedule', 'Rulebook', 'Brochure', 'Forms'];
@@ -106,20 +107,31 @@ export function DownloadsSection() {
 
       <div className="mt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 w-fit shadow-xs">
-          {DOWNLOAD_CATS.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                category === cat
-                  ? 'bg-cyan-700 text-white font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+          {DOWNLOAD_CATS.map((cat) => {
+            const active = category === cat;
+            return (
+              <motion.button
+                key={cat}
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => setCategory(cat)}
+                className={`relative rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'text-white font-semibold'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="downloads-cat-pill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-md bg-cyan-700"
+                  />
+                )}
+                <span className="relative z-10">{cat}</span>
+              </motion.button>
+            );
+          })}
         </div>
 
         <div className="relative w-full sm:w-72">
@@ -134,51 +146,62 @@ export function DownloadsSection() {
         </div>
       </div>
 
-      <div className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-5">
-        {filtered.map((item) => (
-          <motion.div
-            key={item.id}
-            initial={{ opacity: 0, y: 12 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.1 }}
-            transition={{ duration: 0.25 }}
-            className="rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs backdrop-blur-md flex flex-col justify-between gap-5"
-          >
-            <div>
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <span className="text-cyan-700 font-semibold">{item.category}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-mono-num">{item.fileSize}</span>
-                <span aria-hidden="true">·</span>
-                <span>Uploaded {formatDate(item.createdAt)}</span>
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={`${category}-${query.trim()}`}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: MOTION_EASE }}
+          className="mt-8 grid grid-cols-1 md:grid-cols-2 gap-5"
+        >
+          {filtered.map((item, idx) => (
+            <motion.div
+              key={item.id}
+              initial={{ opacity: 0, y: 12 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={VIEWPORT_ONCE}
+              whileHover={{ y: -3, transition: { duration: 0.16, ease: MOTION_EASE } }}
+              transition={{ duration: 0.28, delay: Math.min(idx * 0.04, 0.2), ease: MOTION_EASE }}
+              className="rounded-xl border border-slate-200 bg-white/95 p-6 shadow-xs backdrop-blur-md flex flex-col justify-between gap-5 transition-shadow hover:shadow-md hover:shadow-slate-900/5"
+            >
+              <div>
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <span className="text-cyan-700 font-semibold">{item.category}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono-num">{item.fileSize}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Uploaded {formatDate(item.createdAt)}</span>
+                </div>
+                <h2 className="mt-2 font-display text-xl font-bold text-slate-900">{item.title}</h2>
+                <p className="mt-2 text-sm text-slate-600 leading-relaxed">{item.description}</p>
               </div>
-              <h2 className="mt-2 font-display text-xl font-bold text-slate-900">{item.title}</h2>
-              <p className="mt-2 text-sm text-slate-600 leading-relaxed">{item.description}</p>
-            </div>
 
-            <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-4">
-              <div className="flex items-center gap-2 text-xs font-mono text-slate-500 truncate">
-                <FileText className="h-4 w-4 shrink-0 text-slate-400" />
-                <span className="truncate">{item.fileName}</span>
+              <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-4">
+                <div className="flex items-center gap-2 text-xs font-mono text-slate-500 truncate">
+                  <FileText className="h-4 w-4 shrink-0 text-slate-400" />
+                  <span className="truncate">{item.fileName}</span>
+                </div>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.96 }}
+                  onClick={() => handleDownload(item)}
+                  className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download</span>
+                </motion.button>
               </div>
-              <button
-                type="button"
-                onClick={() => handleDownload(item)}
-                className="inline-flex items-center gap-2 rounded-lg bg-cyan-700 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Download</span>
-              </button>
-            </div>
-          </motion.div>
-        ))}
+            </motion.div>
+          ))}
 
-        {filtered.length === 0 && (
-          <div className="col-span-full rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500 shadow-xs">
-            No downloadable documents match this filter.
-          </div>
-        )}
-      </div>
+          {filtered.length === 0 && (
+            <div className="col-span-full rounded-xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500 shadow-xs">
+              No downloadable documents match this filter.
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

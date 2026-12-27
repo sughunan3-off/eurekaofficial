@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   Award,
@@ -21,6 +22,7 @@ import {
   computeTeamStandings,
   getCandidateRegistrationCounts,
 } from '../lib/scoring';
+import { AnimatedNumber, MOTION_EASE, SPRING_SNAPPY, TabPanelTransition } from './MotionPrimitives';
 import type { GalleryCategory, ItemType } from '../types/festival';
 
 type LeaderTab = 'apply' | 'entries' | 'profile' | 'photos';
@@ -502,35 +504,61 @@ export function TeamLeaderDashboard() {
         </div>
 
         <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-4">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, delay: 0.02, ease: MOTION_EASE }}
+            whileHover={{ y: -2, transition: { duration: 0.14 } }}
+            className="rounded-lg border border-slate-200 bg-slate-50/80 p-4"
+          >
             <p className="text-xs text-slate-500">Current Standings</p>
             <p className="mt-1 font-mono-num text-3xl font-bold text-amber-700">
               #{myStanding?.rank || '-'}
             </p>
             <p className="mt-0.5 text-xs text-slate-500">of {teams.length} teams</p>
-          </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-4">
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, delay: 0.06, ease: MOTION_EASE }}
+            whileHover={{ y: -2, transition: { duration: 0.14 } }}
+            className="rounded-lg border border-slate-200 bg-slate-50/80 p-4"
+          >
             <p className="text-xs text-slate-500">Total Points</p>
             <p className="mt-1 font-mono-num text-3xl font-bold text-slate-900">
-              {myStanding?.totalPoints || 0}
+              <AnimatedNumber value={myStanding?.totalPoints || 0} />
             </p>
             <p className="mt-0.5 text-xs font-mono-num text-slate-500">
               <span className="text-cyan-700 font-semibold">Ind {myStanding?.individualPoints || 0}</span> ·{' '}
               <span className="text-amber-700 font-semibold">Grp {myStanding?.groupPoints || 0}</span>
             </p>
-          </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-4">
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, delay: 0.1, ease: MOTION_EASE }}
+            whileHover={{ y: -2, transition: { duration: 0.14 } }}
+            className="rounded-lg border border-slate-200 bg-slate-50/80 p-4"
+          >
             <p className="text-xs text-slate-500">Team Roster</p>
-            <p className="mt-1 font-mono-num text-3xl font-bold text-slate-900">{myCandidates.length}</p>
+            <p className="mt-1 font-mono-num text-3xl font-bold text-slate-900">
+              <AnimatedNumber value={myCandidates.length} />
+            </p>
             <p className="mt-0.5 text-xs text-slate-500">Verified candidates</p>
-          </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-4">
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, delay: 0.14, ease: MOTION_EASE }}
+            whileHover={{ y: -2, transition: { duration: 0.14 } }}
+            className="rounded-lg border border-slate-200 bg-slate-50/80 p-4"
+          >
             <p className="text-xs text-slate-500">Active Registrations</p>
             <p className="mt-1 font-mono-num text-3xl font-bold text-cyan-700">
-              {myRegistrations.length}
+              <AnimatedNumber value={myRegistrations.length} />
             </p>
             <p className="mt-0.5 text-xs text-slate-500">Submitted program entries</p>
-          </div>
+          </motion.div>
         </div>
 
         {/* Sub-Navigation Bar */}
@@ -539,33 +567,43 @@ export function TeamLeaderDashboard() {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
             return (
-              <button
+              <motion.button
                 key={tab.id}
                 type="button"
+                whileTap={{ scale: 0.96 }}
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                className={`relative inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-cyan-700 text-white shadow-xs'
+                    ? 'text-white'
                     : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                <span>{tab.label}</span>
+                {isActive && (
+                  <motion.span
+                    layoutId="leader-tab-pill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-lg bg-cyan-700 shadow-xs"
+                  />
+                )}
+                <Icon className="relative z-10 h-4 w-4" />
+                <span className="relative z-10">{tab.label}</span>
                 {tab.count !== undefined && (
                   <span
-                    className={`font-mono-num text-xs ${
+                    className={`relative z-10 font-mono-num text-xs ${
                       isActive ? 'text-cyan-100' : 'text-slate-500'
                     }`}
                   >
                     ({tab.count})
                   </span>
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </div>
       </section>
 
+      <AnimatePresence mode="wait" initial={false}>
+        <TabPanelTransition key={activeTab} className="space-y-6">
       {/* TAB 1: APPLY CANDIDATES TO PROGRAMS */}
       {activeTab === 'apply' && (
         <section className={`${CARD_CLS} p-6 sm:p-8 space-y-6`}>
@@ -1389,6 +1427,8 @@ export function TeamLeaderDashboard() {
           )}
         </section>
       )}
+        </TabPanelTransition>
+      </AnimatePresence>
     </div>
   );
 }

@@ -63,7 +63,8 @@
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-  .no-print {
+  .no-print,
+  .scroll-progress-bar {
     display: none !important;
   }
   .print-only-sheet {
@@ -75,6 +76,15 @@
     border: none !important;
     box-shadow: none !important;
     background: #ffffff !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+  .print-only-sheet * {
+    transform: none !important;
+    opacity: 1 !important;
+    animation: none !important;
+    transition: none !important;
   }
   .print-only-sheet:not(.print-preserve-color) {
     color: #000000 !important;

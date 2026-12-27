@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MotionConfig } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { EyeOff, Lock } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './context/ToastContext';
@@ -14,6 +14,7 @@ import { SchedulesPage } from './components/SchedulesPage';
 import { GallerySection } from './components/GallerySection';
 import { AdminDashboard } from './components/AdminDashboard';
 import { TeamLeaderDashboard } from './components/TeamLeaderDashboard';
+import { MOTION_EASE, PageTransition, ScrollProgressBar, VIEWPORT_ONCE } from './components/MotionPrimitives';
 import type { PageView } from './types/festival';
 
 function PortalShell() {
@@ -125,6 +126,7 @@ function PortalShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-slate-900 relative overflow-x-clip">
+      <ScrollProgressBar />
       <ScienceCanvas />
 
       <Navbar
@@ -134,52 +136,82 @@ function PortalShell() {
       />
 
       <div className="flex-1">
-        {activePage === 'home' && (
-          <HomePage
-            onNavigate={(page) => setActivePage(page)}
-            onOpenLogin={() => setLoginOpen(true)}
-          />
-        )}
-        {activePage === 'dashboard' &&
-          (dashboardHidden ? (
-            renderPrivatePageNotice(
-              'Live Dashboard',
-              'The festival administration has temporarily hidden the Live Dashboard from public view. Check back once standings are unveiled.'
-            )
-          ) : (
-            <PublicPortal
-              mode="dashboard"
-              onNavigate={(page) => setActivePage(page)}
-              onOpenLogin={() => setLoginOpen(true)}
-            />
-          ))}
-        {activePage === 'schedules' && <SchedulesPage />}
-        {activePage === 'results' &&
-          (resultsHidden ? (
-            renderPrivatePageNotice(
-              'Official Results',
-              'Results are currently held in review by the festival secretariat and are not yet public. Please check the Schedules or Gallery in the meantime.'
-            )
-          ) : (
-            <ResultsPortal />
-          ))}
-        {activePage === 'gallery' && <GallerySection />}
-        {activePage === 'admin' &&
-          (session?.mode === 'firebase' && session.role === 'admin' ? (
-            <AdminDashboard />
-          ) : (
-            renderProtectedGate('admin')
-          ))}
-        {activePage === 'team-leader' &&
-          (session?.mode === 'firebase' && session.role === 'team_leader' ? (
-            <TeamLeaderDashboard />
-          ) : (
-            renderProtectedGate('team_leader')
-          ))}
+        <AnimatePresence mode="wait" initial={false}>
+          {activePage === 'home' && (
+            <PageTransition key="home">
+              <HomePage
+                onNavigate={(page) => setActivePage(page)}
+                onOpenLogin={() => setLoginOpen(true)}
+              />
+            </PageTransition>
+          )}
+          {activePage === 'dashboard' && (
+            <PageTransition key="dashboard">
+              {dashboardHidden ? (
+                renderPrivatePageNotice(
+                  'Live Dashboard',
+                  'The festival administration has temporarily hidden the Live Dashboard from public view. Check back once standings are unveiled.'
+                )
+              ) : (
+                <PublicPortal
+                  mode="dashboard"
+                  onNavigate={(page) => setActivePage(page)}
+                  onOpenLogin={() => setLoginOpen(true)}
+                />
+              )}
+            </PageTransition>
+          )}
+          {activePage === 'schedules' && (
+            <PageTransition key="schedules">
+              <SchedulesPage />
+            </PageTransition>
+          )}
+          {activePage === 'results' && (
+            <PageTransition key="results">
+              {resultsHidden ? (
+                renderPrivatePageNotice(
+                  'Official Results',
+                  'Results are currently held in review by the festival secretariat and are not yet public. Please check the Schedules or Gallery in the meantime.'
+                )
+              ) : (
+                <ResultsPortal />
+              )}
+            </PageTransition>
+          )}
+          {activePage === 'gallery' && (
+            <PageTransition key="gallery">
+              <GallerySection />
+            </PageTransition>
+          )}
+          {activePage === 'admin' && (
+            <PageTransition key="admin">
+              {session?.mode === 'firebase' && session.role === 'admin' ? (
+                <AdminDashboard />
+              ) : (
+                renderProtectedGate('admin')
+              )}
+            </PageTransition>
+          )}
+          {activePage === 'team-leader' && (
+            <PageTransition key="team-leader">
+              {session?.mode === 'firebase' && session.role === 'team_leader' ? (
+                <TeamLeaderDashboard />
+              ) : (
+                renderProtectedGate('team_leader')
+              )}
+            </PageTransition>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Minimal Institutional Footer */}
-      <footer className="no-print relative z-10 border-t border-slate-200 bg-white/90 backdrop-blur-md">
+      <motion.footer
+        initial={{ opacity: 0, y: 10 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={VIEWPORT_ONCE}
+        transition={{ duration: 0.35, ease: MOTION_EASE }}
+        className="no-print relative z-10 border-t border-slate-200 bg-white/90 backdrop-blur-md"
+      >
         <div className="mx-auto max-w-[1380px] px-5 sm:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center gap-2.5">
             {settingsLoaded && settings.logoUrl && (
@@ -212,7 +244,7 @@ function PortalShell() {
             ))}
           </div>
         </div>
-      </footer>
+      </motion.footer>
 
       <LoginModal
         open={loginOpen}

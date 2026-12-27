@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Image as ImageIcon, Maximize2, X } from 'lucide-react';
 import { useFestival } from '../context/FestivalContext';
+import { AnimatedNumber, MOTION_EASE, SPRING_SNAPPY, VIEWPORT_ONCE } from './MotionPrimitives';
 import type { GalleryCategory, GalleryPhoto } from '../types/festival';
 
 export function GallerySection() {
@@ -76,7 +77,7 @@ export function GallerySection() {
                 : 'font-display text-xl sm:text-2xl text-slate-400'
             }`}
           >
-            {settingsLoaded ? approvedPhotos.length : 'Loading...'}
+            {settingsLoaded ? <AnimatedNumber value={approvedPhotos.length} /> : 'Loading...'}
           </p>
         </div>
       </header>
@@ -84,23 +85,34 @@ export function GallerySection() {
       {/* Filter Bar */}
       <div className="mt-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-1.5">
-          {galleryCategoryTabs.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => {
-                setCatFilter(cat);
-                setLightboxIndex(null);
-              }}
-              className={`rounded-full px-4 py-1.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                catFilter === cat
-                  ? 'bg-[#E8F8EE] text-[#15803D]'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+          {galleryCategoryTabs.map((cat) => {
+            const active = catFilter === cat;
+            return (
+              <motion.button
+                key={cat}
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => {
+                  setCatFilter(cat);
+                  setLightboxIndex(null);
+                }}
+                className={`relative rounded-full px-4 py-1.5 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'text-[#15803D]'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-950'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="gallery-cat-pill"
+                    transition={SPRING_SNAPPY}
+                    className="absolute inset-0 rounded-full bg-[#E8F8EE]"
+                  />
+                )}
+                <span className="relative z-10">{cat}</span>
+              </motion.button>
+            );
+          })}
         </div>
 
         <select
@@ -127,23 +139,32 @@ export function GallerySection() {
           Loading...
         </div>
       ) : (
-      <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {approvedPhotos.map((photo, index) => {
-          const isFeatured =
-            catFilter === 'All' &&
-            teamFilter === 'All' &&
-            approvedPhotos.length >= 4 &&
-            index === 0;
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={`${catFilter}-${teamFilter}`}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: MOTION_EASE }}
+            className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"
+          >
+            {approvedPhotos.map((photo, index) => {
+              const isFeatured =
+                catFilter === 'All' &&
+                teamFilter === 'All' &&
+                approvedPhotos.length >= 4 &&
+                index === 0;
 
-          return (
-            <motion.figure
-              key={photo.id}
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.1 }}
-              transition={{ duration: 0.3, delay: Math.min(index * 0.04, 0.2) }}
-              className={`group flex flex-col ${isFeatured ? 'sm:col-span-2' : ''}`}
-            >
+              return (
+                <motion.figure
+                  key={photo.id}
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={VIEWPORT_ONCE}
+                  whileHover={{ y: -3, transition: { duration: 0.16, ease: MOTION_EASE } }}
+                  transition={{ duration: 0.3, delay: Math.min(index * 0.04, 0.2), ease: MOTION_EASE }}
+                  className={`group flex flex-col ${isFeatured ? 'sm:col-span-2' : ''}`}
+                >
               <button
                 type="button"
                 onClick={() => setLightboxIndex(index)}
@@ -206,7 +227,8 @@ export function GallerySection() {
             </p>
           </div>
         )}
-      </div>
+          </motion.div>
+        </AnimatePresence>
       )}
 
       {/* Full-Screen Museum Lightbox Viewer */}
@@ -260,12 +282,19 @@ export function GallerySection() {
               )}
 
               <div className="bg-neutral-950 flex items-center justify-center max-h-[70vh] overflow-hidden">
-                <img
-                  src={activePhoto.imageUrl}
-                  alt={activePhoto.title}
-                  referrerPolicy="no-referrer"
-                  className="max-h-[70vh] w-auto object-contain"
-                />
+                <AnimatePresence mode="wait">
+                  <motion.img
+                    key={activePhoto.id}
+                    initial={{ opacity: 0, scale: 0.98 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.98 }}
+                    transition={{ duration: 0.2, ease: MOTION_EASE }}
+                    src={activePhoto.imageUrl}
+                    alt={activePhoto.title}
+                    referrerPolicy="no-referrer"
+                    className="max-h-[70vh] w-auto object-contain"
+                  />
+                </AnimatePresence>
               </div>
 
               <div className="p-6 border-t border-slate-100 bg-white flex flex-col sm:flex-row sm:items-end justify-between gap-4">

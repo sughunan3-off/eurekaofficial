@@ -1,3 +1,4 @@
+import { motion } from 'motion/react';
 import { Columns3, Plus, RotateCcw, X } from 'lucide-react';
 
 export interface PdfColumnDef<K extends string> {
@@ -113,10 +114,13 @@ export function PdfColumnSelector<K extends string>({
           const isOnlyRemaining = !isHidden && visibleCount <= 1;
 
           return (
-            <button
+            <motion.button
               key={col.key}
               type="button"
               disabled={isOnlyRemaining}
+              whileHover={isOnlyRemaining ? undefined : { scale: 1.03 }}
+              whileTap={isOnlyRemaining ? undefined : { scale: 0.95 }}
+              transition={{ duration: 0.12 }}
               onClick={() => onToggle(col.key)}
               title={
                 isHidden
@@ -139,7 +143,7 @@ export function PdfColumnSelector<K extends string>({
               ) : (
                 <X className="h-3 w-3 shrink-0 opacity-60" />
               )}
-            </button>
+            </motion.button>
           );
         })}
       </div>

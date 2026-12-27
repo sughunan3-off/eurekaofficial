@@ -108,11 +108,19 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
   return (
     <>
       <div className="no-print sticky top-0 z-50 px-3 sm:px-6 pt-3 pb-2 pointer-events-none">
-        <header className="pointer-events-auto mx-auto flex max-w-[680px] flex-col rounded-2xl border border-slate-200/90 bg-white/95 px-4 sm:px-6 shadow-md shadow-slate-900/5 backdrop-blur-md">
+        <motion.header
+          initial={{ opacity: 0, y: -12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+          className="pointer-events-auto mx-auto flex max-w-[680px] flex-col rounded-2xl border border-slate-200/90 bg-white/95 px-4 sm:px-6 shadow-md shadow-slate-900/5 backdrop-blur-md"
+        >
           {/* Top Row: Centered Logo & Fest Name + Right-Aligned Account / Mobile Menu */}
           <div className="relative flex min-h-14 items-center justify-center py-2.5">
-            <button
+            <motion.button
               type="button"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              transition={{ duration: 0.14 }}
               onClick={() => navigateAndClose('home')}
               className="flex items-center gap-2.5 text-center whitespace-nowrap shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 cursor-pointer"
             >
@@ -128,13 +136,14 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
               <span className="font-display text-xl sm:text-2xl font-extrabold tracking-tight uppercase text-black">
                 {shortBrand}
               </span>
-            </button>
+            </motion.button>
 
             {/* Right: Login / Account Menu Dropdown (Desktop) + Minimal Mobile Hamburger */}
             <div className="absolute right-0 flex items-center gap-2 shrink-0">
               <div ref={accountMenuRef} className="relative hidden md:block">
-                <button
+                <motion.button
                   type="button"
+                  whileTap={{ scale: 0.96 }}
                   onClick={handlePrimaryAction}
                   aria-expanded={session ? accountMenuOpen : undefined}
                   aria-haspopup={session ? 'menu' : undefined}
@@ -164,7 +173,7 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                 ) : (
                   <span>Login</span>
                 )}
-              </button>
+                </motion.button>
 
               <AnimatePresence>
                 {session && accountMenuOpen && (
@@ -264,13 +273,16 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                     className="absolute -right-2 top-full mt-3 w-52 origin-top-right rounded-2xl border border-emerald-100 bg-white py-2 shadow-xl shadow-slate-900/10 z-50"
                   >
                     <div className="flex flex-col">
-                      {navItems.map((item) => {
+                      {navItems.map((item, idx) => {
                         const isActive = activePage === item.id;
                         return (
-                          <button
+                          <motion.button
                             key={item.id}
                             type="button"
                             role="menuitem"
+                            initial={{ opacity: 0, x: 8 }}
+                            animate={{ opacity: 1, x: 0 }}
+                            transition={{ duration: 0.16, delay: idx * 0.03 }}
                             onClick={() => navigateAndClose(item.id)}
                             className={`flex w-full items-center px-5 py-3 text-left text-[15px] transition-colors cursor-pointer ${
                               isActive
@@ -279,7 +291,7 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                             }`}
                           >
                             <span className="truncate">{item.label}</span>
-                          </button>
+                          </motion.button>
                         );
                       })}
                     </div>
@@ -355,9 +367,10 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
             {navItems.map((item) => {
               const isActive = activePage === item.id;
               return (
-                <button
+                <motion.button
                   key={item.id}
                   type="button"
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => navigateAndClose(item.id)}
                   className={`relative inline-flex items-center rounded-full px-4 py-1.5 text-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
@@ -373,11 +386,11 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                     />
                   )}
                   <span className="relative z-10">{item.label}</span>
-                </button>
+                </motion.button>
               );
             })}
           </nav>
-        </header>
+        </motion.header>
       </div>
     </>
   );
