@@ -582,7 +582,7 @@ export function TeamLeaderDashboard() {
                   <motion.span
                     layoutId="leader-tab-pill"
                     transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-lg bg-cyan-700 shadow-xs"
+                    className="liquid-glass-pill-cyan absolute inset-0 rounded-lg"
                   />
                 )}
                 <Icon className="relative z-10 h-4 w-4" />

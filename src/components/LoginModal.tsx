@@ -254,7 +254,7 @@ export function LoginModal({ open, onClose, onAuthenticated }: LoginModalProps) 
                 type="button"
                 disabled={submitting}
                 onClick={handleFirebaseSignIn}
-                className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 shadow-xs hover:border-cyan-500 hover:bg-slate-50 transition-all disabled:opacity-60 cursor-pointer"
+                className="liquid-glass-soft flex w-full items-center justify-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold text-slate-900 disabled:opacity-60 cursor-pointer"
               >
                 <GoogleMark />
                 <span>

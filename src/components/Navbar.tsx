@@ -149,8 +149,8 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                   aria-haspopup={session ? 'menu' : undefined}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     activePage === 'admin' || activePage === 'team-leader'
-                      ? 'bg-[#E8F8EE] text-[#15803D]'
-                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-[#E8F8EE]/80 hover:border-emerald-200 hover:text-[#15803D]'
+                      ? 'liquid-glass-tint text-[#15803D]'
+                      : 'liquid-glass-soft border text-slate-700 hover:text-[#15803D]'
                   }`}
                 >
                 {session ? (
@@ -382,7 +382,7 @@ export function Navbar({ activePage, onNavigate, onOpenLogin }: NavbarProps) {
                     <motion.span
                       layoutId="navbar-active-pill"
                       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                      className="absolute inset-0 rounded-full bg-[#E8F8EE]"
+                      className="liquid-glass-pill-green absolute inset-0 rounded-full"
                     />
                   )}
                   <span className="relative z-10">{item.label}</span>

@@ -321,7 +321,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                   <button
                     type="button"
                     onClick={() => go('dashboard')}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#15803D] px-6 py-3 text-sm font-semibold text-white transition-all hover:bg-[#166534] active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+                    className="liquid-glass-green inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <span>Open Dashboard</span>
                     <ArrowRight className="h-4 w-4" />
@@ -330,7 +330,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                   <button
                     type="button"
                     onClick={() => go('schedules')}
-                    className="inline-flex items-center gap-2 rounded-full bg-[#15803D] px-6 py-3 text-sm font-semibold text-white transition-all hover:bg-[#166534] active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
+                    className="liquid-glass-green inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <span>View Schedule</span>
                     <ArrowRight className="h-4 w-4" />
@@ -341,7 +341,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                   <button
                     type="button"
                     onClick={() => go('results')}
-                    className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-slate-800 transition-colors hover:border-emerald-300 hover:bg-[#E8F8EE]/60 hover:text-[#15803D] whitespace-nowrap shrink-0 cursor-pointer"
+                    className="liquid-glass-soft inline-flex items-center gap-2 rounded-full border px-5 py-3 text-sm font-medium text-slate-800 hover:text-[#15803D] whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <span>Results</span>
                   </button>
@@ -350,7 +350,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-3 text-sm font-medium text-slate-800 transition-colors hover:border-slate-300 hover:bg-slate-50 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="liquid-glass-soft inline-flex items-center gap-2 rounded-full border px-5 py-3 text-sm font-medium text-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>Team Login</span>
                 </button>
@@ -760,7 +760,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                   <button
                     type="button"
                     onClick={() => go('dashboard')}
-                    className="flex items-center justify-between gap-2 rounded-full bg-[#15803D] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#166534] cursor-pointer"
+                    className="liquid-glass-green flex items-center justify-between gap-2 rounded-full px-5 py-3.5 text-sm font-semibold text-white cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Trophy className="h-4 w-4" />
@@ -772,7 +772,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                   <button
                     type="button"
                     onClick={() => go('schedules')}
-                    className="flex items-center justify-between gap-2 rounded-full bg-[#15803D] px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#166534] cursor-pointer"
+                    className="liquid-glass-green flex items-center justify-between gap-2 rounded-full px-5 py-3.5 text-sm font-semibold text-white cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Calendar className="h-4 w-4" />
@@ -786,7 +786,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                   <button
                     type="button"
                     onClick={() => go('results')}
-                    className="flex items-center justify-between gap-2 rounded-full border border-white/20 bg-white/5 px-5 py-3.5 text-sm font-medium text-white transition-colors hover:bg-white/15 cursor-pointer"
+                    className="liquid-glass-dark flex items-center justify-between gap-2 rounded-full px-5 py-3.5 text-sm font-medium text-white cursor-pointer"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Layers className="h-4 w-4 text-emerald-300" />
@@ -799,7 +799,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                 <button
                   type="button"
                   onClick={() => go('gallery')}
-                  className="flex items-center justify-between gap-2 rounded-full border border-white/20 bg-white/5 px-5 py-3.5 text-sm font-medium text-white transition-colors hover:bg-white/15 cursor-pointer"
+                  className="liquid-glass-dark flex items-center justify-between gap-2 rounded-full px-5 py-3.5 text-sm font-medium text-white cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-2">
                     <ImageIcon className="h-4 w-4 text-emerald-300" />
@@ -811,7 +811,7 @@ export function HomePage({ onNavigate, onOpenLogin }: HomePageProps) {
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="flex items-center justify-between gap-2 rounded-full border border-white/20 bg-white/5 px-5 py-3.5 text-sm font-medium text-white transition-colors hover:bg-white/15 cursor-pointer"
+                  className="liquid-glass-dark flex items-center justify-between gap-2 rounded-full px-5 py-3.5 text-sm font-medium text-white cursor-pointer"
                 >
                   <span className="inline-flex items-center gap-2">
                     <Users className="h-4 w-4 text-emerald-300" />

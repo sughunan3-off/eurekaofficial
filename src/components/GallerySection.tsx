@@ -106,7 +106,7 @@ export function GallerySection() {
                   <motion.span
                     layoutId="gallery-cat-pill"
                     transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-full bg-[#E8F8EE]"
+                    className="liquid-glass-pill-green absolute inset-0 rounded-full"
                   />
                 )}
                 <span className="relative z-10">{cat}</span>
@@ -253,7 +253,7 @@ export function GallerySection() {
                 type="button"
                 onClick={() => setLightboxIndex(null)}
                 aria-label="Close lightbox"
-                className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-slate-900 transition-colors hover:bg-[#E8F8EE] hover:text-[#15803D] cursor-pointer shadow-sm"
+                className="liquid-glass-soft absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border text-slate-900 hover:text-[#15803D] cursor-pointer"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -266,7 +266,7 @@ export function GallerySection() {
                       setLightboxIndex((lightboxIndex - 1 + approvedPhotos.length) % approvedPhotos.length)
                     }
                     aria-label="Previous photograph"
-                    className="absolute left-4 top-1/2 -translate-y-1/2 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-slate-900 transition-colors hover:bg-[#E8F8EE] hover:text-[#15803D] cursor-pointer shadow-sm"
+                    className="liquid-glass-soft absolute left-4 top-1/2 -translate-y-1/2 z-10 flex h-10 w-10 items-center justify-center rounded-full border text-slate-900 hover:text-[#15803D] cursor-pointer"
                   >
                     <ChevronLeft className="h-5 w-5" />
                   </button>
@@ -274,7 +274,7 @@ export function GallerySection() {
                     type="button"
                     onClick={() => setLightboxIndex((lightboxIndex + 1) % approvedPhotos.length)}
                     aria-label="Next photograph"
-                    className="absolute right-4 top-1/2 -translate-y-1/2 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-slate-900 transition-colors hover:bg-[#E8F8EE] hover:text-[#15803D] cursor-pointer shadow-sm"
+                    className="liquid-glass-soft absolute right-4 top-1/2 -translate-y-1/2 z-10 flex h-10 w-10 items-center justify-center rounded-full border text-slate-900 hover:text-[#15803D] cursor-pointer"
                   >
                     <ChevronRight className="h-5 w-5" />
                   </button>

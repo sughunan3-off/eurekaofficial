@@ -766,7 +766,7 @@ export function AdminDashboard() {
                     <motion.span
                       layoutId="admin-sidebar-pill"
                       transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-lg bg-cyan-50"
+                      className="liquid-glass-pill-white absolute inset-0 rounded-lg bg-cyan-50/90"
                     />
                   )}
                   <span className="relative z-10 flex items-center gap-2.5">

@@ -124,7 +124,7 @@ export function SchedulesPage() {
                 <motion.span
                   layoutId="schedule-day-pill"
                   transition={SPRING_SNAPPY}
-                  className="absolute inset-0 rounded-full bg-[#E8F8EE]"
+                  className="liquid-glass-pill-green absolute inset-0 rounded-full"
                 />
               )}
               <span className="relative z-10">All Days ({schedules.length})</span>
@@ -148,7 +148,7 @@ export function SchedulesPage() {
                     <motion.span
                       layoutId="schedule-day-pill"
                       transition={SPRING_SNAPPY}
-                      className="absolute inset-0 rounded-full bg-[#E8F8EE]"
+                      className="liquid-glass-pill-green absolute inset-0 rounded-full"
                     />
                   )}
                   <span className="relative z-10">

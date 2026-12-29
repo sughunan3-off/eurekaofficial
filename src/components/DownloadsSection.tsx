@@ -125,7 +125,7 @@ export function DownloadsSection() {
                   <motion.span
                     layoutId="downloads-cat-pill"
                     transition={SPRING_SNAPPY}
-                    className="absolute inset-0 rounded-md bg-cyan-700"
+                    className="liquid-glass-pill-cyan absolute inset-0 rounded-md"
                   />
                 )}
                 <span className="relative z-10">{cat}</span>

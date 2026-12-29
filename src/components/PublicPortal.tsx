@@ -377,7 +377,7 @@ export function PublicPortal({ mode, onNavigate, onOpenLogin }: PublicPortalProp
                       <motion.span
                         layoutId="public-division-pill"
                         transition={SPRING_SNAPPY}
-                        className="absolute inset-0 rounded-md bg-cyan-700"
+                        className="liquid-glass-pill-cyan absolute inset-0 rounded-md"
                       />
                     )}
                     <span className="relative z-10">{tab.label}</span>

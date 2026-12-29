@@ -783,7 +783,7 @@ export function ResultsPortal() {
                       <motion.span
                         layoutId="results-sidebar-pill"
                         transition={SPRING_SNAPPY}
-                        className="absolute inset-0 rounded-xl bg-[#E8F8EE]"
+                        className="liquid-glass-pill-green absolute inset-0 rounded-xl"
                       />
                     )}
                     <Icon
@@ -863,7 +863,7 @@ export function ResultsPortal() {
                           <motion.span
                             layoutId="results-lb-toggle"
                             transition={SPRING_SNAPPY}
-                            className="absolute inset-0 rounded-full bg-white shadow-xs"
+                            className="liquid-glass-pill-white absolute inset-0 rounded-full"
                           />
                         )}
                         <span className="relative z-10">{tab.label}</span>
@@ -1095,7 +1095,7 @@ export function ResultsPortal() {
                     type="button"
                     aria-label="Back to programmes"
                     onClick={() => setSelectedProgramResultId(null)}
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white border border-slate-200/80 text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+                    className="liquid-glass-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-slate-700 hover:text-slate-900 cursor-pointer"
                   >
                     <ArrowLeft className="h-4 w-4" />
                   </button>
@@ -1112,7 +1112,7 @@ export function ResultsPortal() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:border-emerald-300 hover:bg-[#E8F8EE]/60 hover:text-[#15803D] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  className="liquid-glass-soft inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold text-slate-800 hover:text-[#15803D] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <Printer className="h-3.5 w-3.5 text-[#15803D]" />
                   <span>Print Result</span>
@@ -1120,7 +1120,7 @@ export function ResultsPortal() {
               </div>
 
               {/* Full Results Table Card */}
-              <article className="print-surface overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-sm">
+              <article className="print-surface liquid-glass-panel overflow-hidden rounded-3xl">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-200/80 px-6 py-4">
                   <div>
                     <h3 className="font-display text-lg font-bold text-slate-900 print-text-dark">
@@ -1237,8 +1237,8 @@ export function ResultsPortal() {
             </motion.div>
           ) : activeSection === 'programmes' ? (
             <TabPanelTransition key="results-sec-programmes" className="space-y-6">
-              {/* Top Search & Filter Toolbar Card (Matches Reference Screenshot) */}
-              <div className="no-print rounded-2xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-2xs space-y-4">
+              {/* Top Search & Filter Toolbar Card (Liquid Glass) */}
+              <div className="no-print liquid-glass-panel rounded-2xl p-4 sm:p-5 space-y-4">
                 <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
                   {/* Search Events Input */}
                   <div className="relative flex-1">
@@ -1329,26 +1329,34 @@ export function ResultsPortal() {
                   </div>
                 </div>
 
-                {/* Row 2: All | Today | Tomorrow Pills */}
+                {/* Row 2: All | Today | Tomorrow Liquid Glass Pills */}
                 <div className="flex flex-wrap items-center gap-2">
                   {(['All', 'Today', 'Tomorrow'] as const).map((dayOpt) => {
                     const active = quickDayFilter === dayOpt;
                     return (
-                      <button
+                      <motion.button
                         key={dayOpt}
                         type="button"
+                        whileTap={{ scale: 0.96 }}
                         onClick={() => {
                           setQuickDayFilter(dayOpt);
                           if (dayOpt !== 'All') setDateRangeFilter('All');
                         }}
-                        className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`relative rounded-full px-4 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                           active
-                            ? 'border border-emerald-300 bg-[#E8F8EE] text-[#15803D]'
-                            : 'bg-slate-50 text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                            ? 'text-[#15803D]'
+                            : 'text-slate-600 hover:bg-white/60 hover:text-slate-900'
                         }`}
                       >
-                        {dayOpt}
-                      </button>
+                        {active && (
+                          <motion.span
+                            layoutId="results-prog-day-pill"
+                            transition={SPRING_SNAPPY}
+                            className="liquid-glass-pill-green absolute inset-0 rounded-full"
+                          />
+                        )}
+                        <span className="relative z-10">{dayOpt}</span>
+                      </motion.button>
                     );
                   })}
                 </div>
@@ -1379,7 +1387,7 @@ export function ResultsPortal() {
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-                        className="group w-full text-left rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs hover:shadow-md hover:border-emerald-300 transition-all flex flex-col justify-between gap-5 cursor-pointer"
+                        className="liquid-glass-card group w-full text-left rounded-2xl p-5 flex flex-col justify-between gap-5 cursor-pointer"
                       >
                         {/* Card Top: Title + Section & Category Pills + Published Date */}
                         <div className="space-y-2">
@@ -1430,34 +1438,34 @@ export function ResultsPortal() {
                             {winner2 ? (
                               <div
                                 title={`2nd Place: ${winner2.name} (${winner2.points} pts)`}
-                                className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#C5CED8] font-display text-sm font-bold text-white shadow-sm shadow-slate-400/25 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
+                                className="liquid-glass-medal flex h-12 w-12 items-center justify-center rounded-xl bg-[#C5CED8] font-display text-sm font-bold text-white transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
                               >
                                 {winner2.initials}
                               </div>
                             ) : (
-                              <div className="h-12 w-12 rounded-xl border border-dashed border-slate-200 bg-slate-50/70" />
+                              <div className="h-12 w-12 rounded-xl border border-dashed border-slate-200 bg-white/45" />
                             )}
 
                             {winner1 ? (
                               <div
                                 title={`1st Place: ${winner1.name} (${winner1.points} pts)`}
-                                className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5B000] font-display text-lg font-bold text-white shadow-md shadow-amber-500/25 transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105"
+                                className="liquid-glass-medal flex h-16 w-16 items-center justify-center rounded-2xl bg-[#F5B000] font-display text-lg font-bold text-white transition-transform duration-200 group-hover:-translate-y-1 group-hover:scale-105"
                               >
                                 {winner1.initials}
                               </div>
                             ) : (
-                              <div className="h-16 w-16 rounded-2xl border border-dashed border-slate-200 bg-slate-50/70" />
+                              <div className="h-16 w-16 rounded-2xl border border-dashed border-slate-200 bg-white/45" />
                             )}
 
                             {winner3 ? (
                               <div
                                 title={`3rd Place: ${winner3.name} (${winner3.points} pts)`}
-                                className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#C46B30] font-display text-sm font-bold text-white shadow-sm shadow-orange-700/20 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
+                                className="liquid-glass-medal flex h-12 w-12 items-center justify-center rounded-xl bg-[#C46B30] font-display text-sm font-bold text-white transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:scale-105"
                               >
                                 {winner3.initials}
                               </div>
                             ) : (
-                              <div className="h-12 w-12 rounded-xl border border-dashed border-slate-200 bg-slate-50/70" />
+                              <div className="h-12 w-12 rounded-xl border border-dashed border-slate-200 bg-white/45" />
                             )}
                           </div>
                         )}
@@ -1492,7 +1500,7 @@ export function ResultsPortal() {
                   })}
                 </div>
               ) : (
-                <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
+                <div className="liquid-glass-panel rounded-2xl p-12 text-center">
                   <p className="font-display text-base font-bold text-slate-900">No Matching Programmes</p>
                   <p className="mt-1 text-xs text-slate-500">
                     Try clearing your search or switching Date Range, Venue, or Section filters.
@@ -1522,7 +1530,7 @@ export function ResultsPortal() {
                     setSelectedCandidateId(null);
                     setActiveSection(profileReturnSection);
                   }}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white border border-slate-200/80 text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-slate-900 transition-colors cursor-pointer"
+                  className="liquid-glass-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-slate-700 hover:text-slate-900 cursor-pointer"
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </button>
@@ -1536,8 +1544,8 @@ export function ResultsPortal() {
                 </div>
               </div>
 
-              {/* Hero Candidate Summary Card */}
-              <div className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-sm shadow-slate-900/5">
+              {/* Hero Candidate Summary Card (Liquid Glass) */}
+              <div className="liquid-glass-panel rounded-3xl p-6 sm:p-8">
                 <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-7">
                   {/* Left: Large Warm Gradient Initials Tile + Identity */}
                   <div className="flex flex-col sm:flex-row sm:items-center gap-6 min-w-0">
@@ -1578,9 +1586,9 @@ export function ResultsPortal() {
                     </div>
                   </div>
 
-                  {/* Right: 2x2 Soft-Tinted KPI Tiles */}
+                  {/* Right: 2x2 Tinted Liquid Glass KPI Tiles */}
                   <div className="grid grid-cols-2 gap-3.5 w-full xl:w-[296px] shrink-0">
-                    <div className="flex flex-col items-center justify-center rounded-2xl border border-rose-200/80 bg-rose-50/85 px-4 py-4 text-center">
+                    <div className="liquid-glass-kpi-rose flex flex-col items-center justify-center rounded-2xl px-4 py-4 text-center">
                       <Target className="h-5 w-5 text-[#DC1E1E]" />
                       <div className="mt-2 font-display text-2xl font-bold text-slate-900 tabular-nums">
                         {activeCandidateProfile.totalPoints.toLocaleString()}
@@ -1588,7 +1596,7 @@ export function ResultsPortal() {
                       <div className="mt-0.5 text-xs text-slate-500">Total Points</div>
                     </div>
 
-                    <div className="flex flex-col items-center justify-center rounded-2xl border border-sky-200/80 bg-sky-50/85 px-4 py-4 text-center">
+                    <div className="liquid-glass-kpi-sky flex flex-col items-center justify-center rounded-2xl px-4 py-4 text-center">
                       <BookOpen className="h-5 w-5 text-blue-600" />
                       <div className="mt-2 font-display text-2xl font-bold text-slate-900 tabular-nums">
                         {activeCandidateProfile.participations.length}
@@ -1596,7 +1604,7 @@ export function ResultsPortal() {
                       <div className="mt-0.5 text-xs text-slate-500">Programmes</div>
                     </div>
 
-                    <div className="flex flex-col items-center justify-center rounded-2xl border border-amber-200/80 bg-amber-50/75 px-4 py-4 text-center">
+                    <div className="liquid-glass-kpi-amber flex flex-col items-center justify-center rounded-2xl px-4 py-4 text-center">
                       <TrendingUp className="h-5 w-5 text-amber-600" />
                       <div className="mt-2 font-display text-2xl font-bold text-slate-900 tabular-nums">
                         {activeCandidateProfile.avgScore.toLocaleString()}
@@ -1604,7 +1612,7 @@ export function ResultsPortal() {
                       <div className="mt-0.5 text-xs text-slate-500">Avg Score</div>
                     </div>
 
-                    <div className="flex flex-col items-center justify-center rounded-2xl border border-yellow-200/90 bg-yellow-50/85 px-4 py-4 text-center">
+                    <div className="liquid-glass-kpi-yellow flex flex-col items-center justify-center rounded-2xl px-4 py-4 text-center">
                       <Crown className="h-5 w-5 text-amber-500" />
                       <div className="mt-2 font-display text-2xl font-bold text-slate-900 tabular-nums">
                         {activeCandidateProfile.wins}
@@ -1675,9 +1683,9 @@ export function ResultsPortal() {
                       return (
                         <div
                           key={certKey}
-                          className={`group relative overflow-hidden flex items-center justify-between gap-4 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-xs transition-all duration-200 ${
+                          className={`group liquid-glass-panel relative overflow-hidden flex items-center justify-between gap-4 rounded-2xl px-5 py-4 transition-all duration-200 ${
                             canDownloadCert
-                              ? 'hover:border-red-200 hover:shadow-md hover:-translate-y-0.5'
+                              ? 'hover:shadow-md hover:-translate-y-0.5'
                               : ''
                           }`}
                         >
@@ -1776,7 +1784,7 @@ export function ResultsPortal() {
                                 disabled={isDownloading}
                                 aria-label={`Download Certificate of Merit for ${item.programName}`}
                                 onClick={handleDownloadCertificate}
-                                className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-md shadow-emerald-700/20 hover:bg-[#166534] active:scale-[0.98] transition-all cursor-pointer disabled:opacity-70 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
+                                className="liquid-glass-green inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-white cursor-pointer disabled:opacity-70 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2"
                               >
                                 {isDownloading ? (
                                   <>
@@ -1797,7 +1805,7 @@ export function ResultsPortal() {
                     })}
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+                  <div className="liquid-glass-panel rounded-2xl p-10 text-center text-sm text-slate-500">
                     No programme results or registrations recorded for this candidate yet.
                   </div>
                 )}
@@ -1818,38 +1826,54 @@ export function ResultsPortal() {
                   </p>
                 </div>
 
-                <div className="inline-flex items-center rounded-full border border-slate-200/90 bg-slate-100/90 p-1">
-                  <button
+                <div className="liquid-glass-track inline-flex items-center rounded-full p-1">
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.96 }}
                     onClick={() => {
                       setCandidateLookupMode('chest');
                       setChestLookupError('');
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer ${
+                    className={`relative inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap cursor-pointer ${
                       candidateLookupMode === 'chest'
-                        ? 'bg-[#E8F8EE] text-[#15803D] font-semibold'
+                        ? 'text-[#15803D] font-semibold'
                         : 'text-slate-600 font-medium hover:text-slate-900'
                     }`}
                   >
-                    <Hash className="h-3.5 w-3.5" />
-                    <span>Chest No.</span>
-                  </button>
-                  <button
+                    {candidateLookupMode === 'chest' && (
+                      <motion.span
+                        layoutId="results-candidate-mode-pill"
+                        transition={SPRING_SNAPPY}
+                        className="liquid-glass-pill-green absolute inset-0 rounded-full"
+                      />
+                    )}
+                    <Hash className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10">Chest No.</span>
+                  </motion.button>
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.96 }}
                     onClick={() => {
                       setCandidateLookupMode('search');
                       setChestLookupError('');
                       setTimeout(() => nameSearchInputRef.current?.focus(), 40);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm transition-all whitespace-nowrap cursor-pointer ${
+                    className={`relative inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm transition-colors whitespace-nowrap cursor-pointer ${
                       candidateLookupMode === 'search'
-                        ? 'bg-[#E8F8EE] text-[#15803D] font-semibold'
+                        ? 'text-[#15803D] font-semibold'
                         : 'text-slate-600 font-medium hover:text-slate-900'
                     }`}
                   >
-                    <Search className="h-3.5 w-3.5" />
-                    <span>Search Name</span>
-                  </button>
+                    {candidateLookupMode === 'search' && (
+                      <motion.span
+                        layoutId="results-candidate-mode-pill"
+                        transition={SPRING_SNAPPY}
+                        className="liquid-glass-pill-green absolute inset-0 rounded-full"
+                      />
+                    )}
+                    <Search className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10">Search Name</span>
+                  </motion.button>
                 </div>
               </div>
 
@@ -1859,7 +1883,7 @@ export function ResultsPortal() {
                   initial={{ opacity: 0, y: 12 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                  className="mx-auto max-w-xl overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-sm shadow-slate-900/5"
+                  className="liquid-glass-panel mx-auto max-w-xl overflow-hidden rounded-3xl"
                 >
                   {/* Subtle Podium-Palette Accent Bar */}
                   <div className="h-1.5 w-full bg-gradient-to-r from-[#C5CED8] via-[#F5B000] to-[#C46B30]" />
@@ -1891,7 +1915,7 @@ export function ResultsPortal() {
                         />
                         <button
                           type="submit"
-                          className="inline-flex items-center justify-center gap-2 rounded-xl sm:rounded-full bg-[#15803D] px-6 py-2.5 text-sm font-semibold text-white shadow-sm shadow-emerald-700/20 hover:bg-[#166534] active:scale-[0.98] transition-all whitespace-nowrap cursor-pointer"
+                          className="liquid-glass-green inline-flex items-center justify-center gap-2 rounded-xl sm:rounded-full px-6 py-2.5 text-sm font-semibold text-white whitespace-nowrap cursor-pointer"
                         >
                           <span>View Profile</span>
                         </button>
@@ -1942,8 +1966,8 @@ export function ResultsPortal() {
                 </motion.div>
               ) : (
                 <>
-                  {/* Unified Filter Bar */}
-                  <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs">
+                  {/* Unified Filter Bar (Liquid Glass) */}
+                  <div className="liquid-glass-panel rounded-2xl p-3.5">
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
                       <div className="md:col-span-6 relative">
                         <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -2008,7 +2032,7 @@ export function ResultsPortal() {
                           key={profile.candidate.id}
                           type="button"
                           onClick={() => openCandidateProfile(profile.candidate.id, 'profiles')}
-                          className="group w-full text-left rounded-2xl border border-slate-200/80 bg-white px-5 py-4 shadow-2xs hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-300 transition-all flex flex-col justify-between gap-3.5 cursor-pointer"
+                          className="liquid-glass-card group w-full text-left rounded-2xl px-5 py-4 flex flex-col justify-between gap-3.5 cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-3.5 min-w-0">
